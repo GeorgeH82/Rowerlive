@@ -5,7 +5,7 @@ standard Fitness Machine Service (FTMS) and shows pace /500m, stroke rate, dista
 time, power and heart rate. A Bluetooth heart-rate strap can be added too.
 
 ## Use it
-Open **https://georgeh82.github.io/rowerlive/** in a browser with Web Bluetooth:
+Open **https://georgeh82.github.io/Rowerlive/** in a browser with Web Bluetooth:
 - iPad / iPhone: the free **Bluefy** app (Safari has no Web Bluetooth)
 - Computer: Chrome or Edge
 
