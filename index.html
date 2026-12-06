@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="rl-build" content="20261206183230">
+<meta name="rl-build" content="20261206194345">
 <title>RowerLive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -344,6 +344,7 @@ table.edit .sname{display:block;font-size:12px;color:var(--mute);margin-top:2px;
   <h3>Length: <span id="pMinVal"></span></h3>
   <div class="slide"><input type="range" id="pMin" min="10" max="120" step="5" aria-label="Workout length in minutes"><span class="ends"><span>10 min</span><span>2 hours</span></span></div>
   <h3>Difficulty</h3><div class="chips" id="pLvl"></div>
+  <h3>Warm-up and cool-down</h3><div class="chips" id="pWu"></div>
   <h3>My stroke rates: <span id="pShiftVal"></span></h3>
   <div class="slide"><input type="range" id="pShift" min="-4" max="10" step="1" aria-label="Shift all stroke rate targets"><span class="ends"><span>Slower</span><span>Faster</span></span></div>
   <p class="sub" style="white-space:normal">Moves every stroke rate target up or down. Saved for all future workouts, and you can change it any time.</p>
@@ -671,7 +672,7 @@ const fmtLen = mn => mn < 60 ? `${mn} min` : `${Math.floor(mn / 60)} h${mn % 60 
 const LEVELS = ['Easy', 'Medium', 'Hard'];
 const clampRes = v => Math.max(1, Math.min(16, Math.round(v)));
 
-function makePlan(type, minutes, level, shift = 0) {
+function makePlan(type, minutes, level, shift = 0, wl = 1) {
   const d = level - 1; // -1 easy, 0 medium, +1 hard  (level is 0..2)
   const step = (zone, secs, name) => {
     const z = ZONES[zone], work = !['warm', 'cool', 'easy', 'rest'].includes(zone);
@@ -680,8 +681,9 @@ function makePlan(type, minutes, level, shift = 0) {
       res: clampRes(z.res + d * (zone === 'rest' || zone === 'cool' ? 0 : 2)) };
   };
   const total = minutes * 60;
-  const wu = minutes <= 15 ? 180 : minutes <= 30 ? 300 : minutes <= 60 ? 480 : 600;
-  const cd = minutes <= 15 ? 120 : minutes <= 30 ? 180 : 300;
+  // Warm-up and cool-down (minutes) by session length: Short / Standard / Long, about 10-20% of the session on Standard.
+  const band = minutes <= 15 ? 0 : minutes <= 30 ? 1 : minutes <= 60 ? 2 : 3;
+  const wu = 60 * [[2, 2, 3, 4], [2, 3, 5, 7], [4, 5, 8, 10]][wl][band], cd = 60 * [[1, 1, 2, 2], [2, 2, 3, 4], [2, 3, 5, 5]][wl][band];
   let M = total - wu - cd;
   const main = [];
   const fill = (pattern) => { // pattern: array of steps repeated while it fits
@@ -772,7 +774,7 @@ function renderRecent() {
 function curPlan() {
   const base = paceBase(loadLog());
   if (pick.type === 'custom') return addPace(customPlan(pick.custom ||= starter()), base);
-  return addPace(makePlan(pick.type, pick.minutes, pick.level, pick.shift || 0), base);
+  return addPace(makePlan(pick.type, pick.minutes, pick.level, pick.shift || 0, pick.wu ?? 1), base);
 }
 function renderPicker() {
   renderRecent(); renderMine();
@@ -782,6 +784,7 @@ function renderPicker() {
   $('pMin').value = pick.minutes; $('pMinVal').textContent = fmtLen(pick.minutes);
   $('pShift').value = pick.shift; $('pShiftVal').textContent = shiftText(pick.shift);
   $('pTypes').innerHTML = TYPES.map(t => `<button class="card${t.id === pick.type ? ' sel' : ''}${t.id === 'custom' ? ' new' : ''}" data-type="${t.id}"><b>${esc(t.name)}</b><span>${esc(t.blurb)}</span></button>`).join('');
+  $('pWu').innerHTML = ['Short', 'Standard', 'Long'].map((x, i) => `<button class="chip${i === (pick.wu ?? 1) ? ' sel' : ''}" data-wu="${i}">${x}</button>`).join('');
   $('pLvl').innerHTML = LEVELS.map((x, i) => `<button class="chip${i === pick.level ? ' sel' : ''}" data-lvl="${i}">${x}</button>`).join('');
   if (cu) { pick.custom ||= starter(); renderEditor(); }
   renderPreview();
@@ -806,6 +809,7 @@ $('planPanel').addEventListener('click', e => {
   if (b.dataset.again != null) { const p = planOf(loadLog()[+b.dataset.again]); if (p) { Object.assign(pick, p); $('cNote').textContent = ''; renderPicker(); $('pTitle').scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
   if (b.dataset.type) { pick.type = b.dataset.type; if (pick.type === 'custom') $('cNote').textContent = ''; }
   else if (b.dataset.lvl) pick.level = +b.dataset.lvl;
+  else if (b.dataset.wu) pick.wu = +b.dataset.wu;
   else return;
   renderPicker();
 });
