@@ -66,6 +66,24 @@ button.go.on{background:var(--coral);border-color:var(--coral);color:#2a0a05}
 #pSteps td i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
 #pSteps td:nth-child(2),#planPanel th:nth-child(2){text-align:left;white-space:normal}
 .planbar{position:sticky;bottom:-28px;background:var(--bg);padding:14px 0;display:flex;gap:10px;flex-wrap:wrap}
+#bView{display:none}.running #bView{display:inline-block}
+#chartView{display:none}
+.chartview main{display:none}
+.chartview #chartView{display:flex;flex-direction:column;flex:1;min-height:0;gap:10px;padding:0 max(2.5vw,14px) 12px}
+.chartview #gProfile{display:none}
+.strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.mini{background:var(--panel);border-radius:14px;padding:8px 12px}
+.mini .lab{font-size:12px}
+.mini .v{font:700 clamp(28px,4vw,46px)/1.05 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mini.ok .v{color:#7ef0c8}.mini.low .v,.mini.high .v{color:#ffb35c}
+.chartbox{position:relative;flex:1;min-height:220px;background:var(--panel);border-radius:18px;padding:0;touch-action:none}
+.chartbox>svg{position:absolute;inset:10px 12px 6px 8px;width:calc(100% - 20px);height:calc(100% - 16px);overflow:visible}
+.tip{position:absolute;top:30px;background:#0b2f3a;border:1px solid #23505e;border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mute);pointer-events:none;z-index:2;min-width:150px}
+.tip b{color:var(--ink);font-size:15px}
+.tip[hidden]{display:none}
+#histPanel{position:fixed;inset:0;background:var(--bg);z-index:6;display:flex;flex-direction:column;gap:10px;padding:16px max(3vw,16px)}
+#histPanel[hidden]{display:none}
+@media(max-width:600px){.strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
 #logPanel{position:fixed;inset:0;background:var(--bg);z-index:5;display:flex;flex-direction:column;padding:16px max(3vw,16px);overflow:auto}
 #logPanel[hidden]{display:none}
 #logPanel .top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px}
@@ -93,6 +111,7 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
     <button class="go" id="bStart">Start workout</button>
     <button class="primary" id="bPlans">Workouts</button>
     <button id="bVoice">Voice on</button>
+    <button id="bView">Show chart</button>
     <button class="primary" id="bConnect">Connect rower</button>
     <button id="bAll">Show all devices</button>
     <button id="bHr">Add heart strap</button>
@@ -119,6 +138,23 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
   <section class="tile"><div class="lab">Power</div><div class="val"><span id="watts">--</span><small>W</small></div><div class="sub" id="wattsSub"></div></section>
   <section class="tile hr"><div class="lab">Heart rate</div><div class="val"><span id="hr">--</span><small>bpm</small></div><div class="sub" id="hrSub"></div></section>
 </main>
+<section id="chartView" aria-label="Workout chart">
+  <div class="strip">
+    <div class="mini"><div class="lab">Pace /500m</div><div class="v" id="cPace">--:--</div></div>
+    <div class="mini" id="cRateBox"><div class="lab">Stroke rate</div><div class="v" id="cRate">--</div></div>
+    <div class="mini"><div class="lab">Distance</div><div class="v" id="cDist">0</div></div>
+    <div class="mini"><div class="lab">Time</div><div class="v" id="cTime">0:00</div></div>
+    <div class="mini"><div class="lab">Power</div><div class="v" id="cWatts">--</div></div>
+    <div class="mini hr"><div class="lab">Heart rate</div><div class="v" id="cHr">--</div></div>
+  </div>
+  <div class="chartbox" id="liveChart"><svg role="img" aria-label="Stroke rate against target, and resistance, over the workout"></svg><div class="tip" hidden></div></div>
+</section>
+<section id="histPanel" hidden aria-label="Workout chart">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 id="histTitle" style="font:700 26px/1.1 'Barlow Condensed',sans-serif;margin:0;flex:1"></h2><button class="primary" id="bHistClose">Back to log</button></div>
+  <div class="sub" id="histSum" style="white-space:normal"></div>
+  <p class="sub" id="histNo" hidden style="white-space:normal">This workout was saved before charts were added, so there's no stroke rate trace for it.</p>
+  <div class="chartbox" id="histChart"><svg role="img" aria-label="Stroke rate against target, and resistance, for this workout"></svg><div class="tip" hidden></div></div>
+</section>
 <section id="planPanel" hidden aria-label="Choose a workout">
   <div class="top" style="display:flex;gap:12px;align-items:center"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Choose a workout</h2><button id="bPlanClose">Close</button></div>
   <h3>Type</h3><div class="cards" id="pTypes"></div>
@@ -176,7 +212,12 @@ function render() {
   $('hrSub').textContent = [hrDev ? (hrDev.name || 'Heart strap') : '', s && s.hrMax ? `max ${s.hrMax}` : ''].filter(Boolean).join(' · ');
   const b = $('bStart'); b.textContent = w && w.running ? 'Stop workout' : 'Start workout'; b.classList.toggle('on', !!(w && w.running));
   document.body.classList.toggle('running', !!(w && w.running));
+  if (w && w.running && s.secs !== w.lastS) { (w.samples ||= []).push([s.secs, m.rate ?? null, m.watts ?? null, strapHr ?? m.hr ?? null]); w.lastS = s.secs; }
   guide(s ? s.secs : 0);
+  $('cPace').textContent = $('pace').textContent; $('cRate').textContent = $('rate').textContent; $('cDist').textContent = $('dist').textContent;
+  $('cTime').textContent = $('time').textContent; $('cWatts').textContent = $('watts').textContent; $('cHr').textContent = $('hr').textContent;
+  const rt = $('rate').closest('.tile').classList; $('cRateBox').className = 'mini' + ['ok', 'low', 'high'].filter(c => rt.contains(c)).map(c => ' ' + c).join('');
+  applyView();
 }
 
 // ---- Workout: counts from zero at Start, handles the rower resetting its own counters.
@@ -215,6 +256,9 @@ function stopWorkout() {
   w.running = false; w.endedAt = Date.now();
   const s = summary();
   if (s.secs < 10 && s.dist === 0) { showMsg('Workout too short to save.'); render(); return; }
+  const smp = w.samples || [];
+  s.samples = smp.filter((p, i) => p[0] % 5 === 0 || i === smp.length - 1);
+  s.plan = w.plan ? { title: w.plan.title, steps: w.plan.steps } : null;
   const log = loadLog(); log.unshift(s);
   const ok = saveLog(log);
   showMsg(ok ? `Saved: ${s.dist} m in ${clock(s.secs)}${s.avgPace ? `, avg ${pace(s.avgPace)} /500m` : ''}. Tap Log to see all workouts.`
@@ -230,9 +274,10 @@ function renderLog() {
     `<div class="scroll"><table><thead><tr><th>Date</th><th>Workout</th><th>Time</th><th>Distance</th><th>Avg /500m</th><th>Avg spm</th><th>Avg W</th><th>kcal</th><th>Max HR</th><th></th></tr></thead><tbody>` +
     log.map((r, i) => `<tr><td>${esc(when(r.date))}</td><td>${esc(r.name || 'Free row')}</td><td>${esc(clock(r.secs))}</td><td>${esc(r.dist)} m</td><td>${esc(pace(r.avgPace))}</td>
       <td>${esc(r.avgRate ?? '--')}</td><td>${esc(r.avgWatts ?? '--')}</td><td>${esc(r.kcal)}</td><td>${esc(r.hrMax ?? '--')}</td>
-      <td><button data-del="${i}">Delete</button></td></tr>`).join('') + '</tbody></table></div>';
+      <td><button data-chart="${i}">Chart</button> <button data-del="${i}">Delete</button></td></tr>`).join('') + '</tbody></table></div>';
 }
 $('logBody').addEventListener('click', e => {
+  const c = e.target.dataset?.chart; if (c != null) { openHist(loadLog()[+c]); return; }
   const i = e.target.dataset?.del; if (i == null) return;
   const b = e.target;
   if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again'; return; }
@@ -429,6 +474,116 @@ async function setResistance(level) {
   if (!ctrlPoint || !autoRes) return;
   try { await ctrlPoint.writeValue(new Uint8Array([0x04, level * 10])); } catch (e) { autoRes = false; }
 }
+// ---- Charts: target stroke-rate bands + your actual stroke rate, with planned resistance in a second chart below.
+// Two charts sharing one time axis (never two y-scales on one chart).
+const CH = { band: '#19c3b2', line: '#ffffff', res: '#f2b33d', grid: '#1d3f4b', ink: '#eaf6f6', mute: '#8fb0b6' };
+function niceStep(total) { return [60, 120, 300, 600, 900, 1200, 1800, 3600].find(s => total / s <= 7) || 3600; }
+function drawChart(box, plan, samples, now) {
+  const svg = box.querySelector('svg'), W = svg.clientWidth, H = svg.clientHeight;
+  if (!W || !H) return;
+  const steps = plan ? plan.steps : [];
+  const last = samples.length ? samples[samples.length - 1][0] : 0;
+  const total = steps.length ? steps.reduce((a, s) => a + s.secs, 0) : Math.max(60, last, now || 0);
+  let lo = Infinity, hi = -Infinity;
+  steps.forEach(s => { lo = Math.min(lo, s.spm[0]); hi = Math.max(hi, s.spm[1]); });
+  samples.forEach(p => { if (p[1] != null) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); } });
+  if (!isFinite(lo)) { lo = 16; hi = 32; }
+  lo = Math.max(0, Math.floor((lo - 2) / 4) * 4); hi = Math.ceil((hi + 2) / 4) * 4;
+  const narrow = W < 520, padL = 34, padR = 10, padT = 24, gap = 34, axisH = 20;
+  const resH = steps.length ? Math.max(44, Math.round(H * .22)) : 0;
+  const rateH = H - padT - axisH - (steps.length ? gap + resH : 0);
+  const x = t => padL + Math.min(t, total) / total * (W - padL - padR);
+  const yR = v => padT + (hi - v) / (hi - lo) * rateH;
+  const top2 = padT + rateH + gap, yS = v => top2 + (16 - v) / 15 * resH;
+  let o = '';
+  // Rate chart title + legend
+  o += `<text x="${padL}" y="14" fill="${CH.ink}" font-size="13" font-weight="600">Stroke rate (spm)</text>`;
+  const lx = narrow ? W - 150 : padL + 140;
+  if (steps.length) o += `<rect x="${lx}" y="5" width="14" height="10" rx="2" fill="${CH.band}" opacity=".35"/><text x="${lx + 19}" y="14" fill="${CH.mute}" font-size="12">Target</text>`;
+  o += `<line x1="${lx + 70}" x2="${lx + 86}" y1="10" y2="10" stroke="${CH.line}" stroke-width="2"/><text x="${lx + 91}" y="14" fill="${CH.mute}" font-size="12">You</text>`;
+  // Gridlines (recessive)
+  for (let v = lo; v <= hi; v += 4) o += `<line x1="${padL}" x2="${W - padR}" y1="${yR(v)}" y2="${yR(v)}" stroke="${CH.grid}"/><text x="${padL - 6}" y="${yR(v) + 4}" fill="${CH.mute}" font-size="11" text-anchor="end">${v}</text>`;
+  // Target bands, 2px surface gap between steps; current step stronger
+  let t0 = 0, cur = now != null ? stepAt(plan || { steps }, now).i : -1;
+  steps.forEach((s, i) => {
+    const x0 = x(t0) + 1, x1 = x(t0 + s.secs) - 1;
+    if (x1 > x0) o += `<rect x="${x0}" y="${yR(s.spm[1])}" width="${x1 - x0}" height="${Math.max(2, yR(s.spm[0]) - yR(s.spm[1]))}" rx="3" fill="${CH.band}" opacity="${i === cur ? .5 : .25}"/>`;
+    t0 += s.secs;
+  });
+  // Actual stroke rate line (gaps where no data)
+  let d = '', pen = false;
+  samples.forEach(p => { if (p[1] == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(p[0]).toFixed(1)},${yR(p[1]).toFixed(1)}`; pen = true; });
+  if (d) o += `<path d="${d}" fill="none" stroke="${CH.line}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  // Resistance chart (planned), step line with light fill
+  if (steps.length) {
+    o += `<text x="${padL}" y="${top2 - 10}" fill="${CH.ink}" font-size="13" font-weight="600">Resistance (1–16)</text>`;
+    [1, 8, 16].forEach(v => { o += `<line x1="${padL}" x2="${W - padR}" y1="${yS(v)}" y2="${yS(v)}" stroke="${CH.grid}"/><text x="${padL - 6}" y="${yS(v) + 4}" fill="${CH.mute}" font-size="11" text-anchor="end">${v}</text>`; });
+    let rp = '', t = 0;
+    steps.forEach((s, i) => { rp += `${i ? 'L' : 'M'}${x(t)},${yS(s.res)}L${x(t + s.secs)},${yS(s.res)}`; t += s.secs; });
+    o += `<path d="${rp}L${x(total)},${yS(1)}L${x(0)},${yS(1)}Z" fill="${CH.res}" opacity=".15"/><path d="${rp}" fill="none" stroke="${CH.res}" stroke-width="2"/>`;
+  }
+  // Time axis
+  const bottom = H - axisH, st = niceStep(total);
+  for (let t = 0; t <= total; t += st) o += `<text x="${x(t)}" y="${bottom + 15}" fill="${CH.mute}" font-size="11" text-anchor="${t === 0 ? 'start' : 'middle'}">${t ? clock(t) : '0:00'}</text>`;
+  // Now marker
+  if (now != null && now <= total) o += `<line x1="${x(now)}" x2="${x(now)}" y1="${padT - 4}" y2="${bottom}" stroke="${CH.ink}" stroke-width="1.5" stroke-dasharray="3 3"/>`;
+  // Crosshair (hover / touch)
+  const ht = box._hoverT;
+  if (ht != null) o += `<line x1="${x(ht)}" x2="${x(ht)}" y1="${padT - 4}" y2="${bottom}" stroke="${CH.mute}"/>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = o;
+  box._geo = { padL, padR, W, total, plan: plan || { steps }, samples };
+  tip(box);
+}
+function tip(box) {
+  const el = box.querySelector('.tip'), g = box._geo, t = box._hoverT;
+  if (t == null || !g) { el.hidden = true; return; }
+  let best = null; for (const p of g.samples) { if (best == null || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p; }
+  const s = g.plan.steps.length ? g.plan.steps[Math.min(stepAt(g.plan, t).i, g.plan.steps.length - 1)] : null;
+  el.replaceChildren();
+  const row = (val, lab) => { const r = document.createElement('div'); const b = document.createElement('b'); b.textContent = val; r.append(b, ' ', lab); el.append(r); };
+  row(clock(Math.round(t)), '');
+  if (best && Math.abs(best[0] - t) < 30) row(best[1] != null ? `${rate(best[1])} spm` : '--', 'you');
+  if (s) { row(`${s.spm[0]}–${s.spm[1]} spm`, `target · ${s.name}`); row(`${s.res}`, 'resistance'); }
+  el.hidden = false;
+  const px = g.padL + t / g.total * (g.W - g.padL - g.padR);
+  el.style.left = `${8 + Math.min(Math.max(px + 10, 0), g.W - el.offsetWidth - 4)}px`;
+}
+function wireChart(box, redraw) {
+  const move = e => { const g = box._geo; if (!g) return; const r = box.querySelector('svg').getBoundingClientRect();
+    box._hoverT = Math.max(0, Math.min(g.total, (e.clientX - r.left - g.padL) / (g.W - g.padL - g.padR) * g.total)); redraw(); };
+  box.addEventListener('pointermove', move);
+  box.addEventListener('pointerdown', move);
+  box.addEventListener('pointerleave', () => { box._hoverT = null; redraw(); });
+  const ro = new ResizeObserver(() => redraw()); ro.observe(box);
+  return ro;
+}
+// Live chart view
+let viewChart = true;
+try { viewChart = localStorage.getItem('rowerlive.view') !== 'numbers'; } catch (e) {}
+const liveRedraw = () => { if (w) drawChart($('liveChart'), w.plan, w.samples || [], w.running ? summary().secs : null); };
+const liveRo = wireChart($('liveChart'), liveRedraw);
+function applyView() {
+  const on = !!(w && viewChart);
+  document.body.classList.toggle('chartview', on);
+  $('bView').textContent = viewChart ? 'Show big numbers' : 'Show chart';
+  if (on) liveRedraw();
+}
+$('bView').addEventListener('click', () => { viewChart = !viewChart; try { localStorage.setItem('rowerlive.view', viewChart ? 'chart' : 'numbers'); } catch (e) {} applyView(); });
+// Saved workout chart (from the Log)
+let shown = null;
+const histRedraw = () => { if (shown) drawChart($('histChart'), shown.plan, shown.samples || [], null); };
+wireChart($('histChart'), histRedraw);
+function openHist(r) {
+  shown = r;
+  $('histTitle').textContent = `${r.name || 'Free row'} · ${when(r.date)}`;
+  $('histSum').textContent = `${clock(r.secs)} · ${r.dist} m · avg ${pace(r.avgPace)} /500m · avg ${r.avgRate ?? '--'} spm · avg ${r.avgWatts ?? '--'} W`;
+  $('histNo').hidden = !!(r.samples && r.samples.length);
+  $('histPanel').hidden = false;
+  requestAnimationFrame(histRedraw);
+}
+$('bHistClose').addEventListener('click', () => { $('histPanel').hidden = true; shown = null; });
+
 
 
 function setStatus(text, live) { const s = $('status'); s.textContent = text; s.className = live ? 'live' : ''; }
@@ -546,7 +701,8 @@ function startDemo() {
   setStatus('Demo mode, made-up numbers', true); $('bStop').hidden = false;
   demoTimer = setInterval(() => {
     const t = (Date.now() - demoT0) / 1000, p = Math.round(125 + 6 * Math.sin(t / 15));
-    Object.assign(m, { rate: Math.round((24 + 3 * Math.sin(t / 20)) * 2) / 2, strokes: Math.floor(t * 24 / 60), dist: Math.floor(t * 500 / 125),
+    const gs = w && w.running && w.plan ? w.plan.steps[Math.min(stepAt(w.plan, summary().secs).i, w.plan.steps.length - 1)] : null;
+    Object.assign(m, { rate: gs ? Math.round(((gs.spm[0] + gs.spm[1]) / 2 + 1.5 * Math.sin(t / 7)) * 2) / 2 : Math.round((24 + 3 * Math.sin(t / 20)) * 2) / 2, strokes: Math.floor(t * 24 / 60), dist: Math.floor(t * 500 / 125),
       pace: p, watts: Math.round(2.8 / (p / 500) ** 3), time: Math.floor(t), kcal: Math.floor(t / 6), hr: Math.min(165, 95 + Math.floor(t / 4)) });
     accumulate(); render();
   }, 1000);
