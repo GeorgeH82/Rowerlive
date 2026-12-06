@@ -97,6 +97,18 @@ button.go.on{background:var(--coral);border-color:var(--coral);color:#2a0a05}
 .cobox ul{margin:0;padding-left:18px}.cobox li{margin:6px 0}
 td.up{color:#7ef0c8}td.down{color:#ffb35c}
 @media(max-width:700px){.cocols{grid-template-columns:minmax(0,1fr)}}
+#weekPanel{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;padding:16px max(3vw,16px) 28px}
+#weekPanel[hidden]{display:none}
+#wkStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+#wkStats .v{font-size:clamp(26px,3.4vw,40px)}#wkStats .sub{font-size:13px}
+#wkDays{display:flex;gap:10px;align-items:flex-end;height:170px;background:var(--panel);border-radius:16px;padding:12px 16px}
+.day{flex:1;display:flex;flex-direction:column;align-items:center;height:100%;gap:4px;min-width:0}
+.day .bar{flex:1;width:100%;max-width:60px;display:flex;align-items:flex-end}
+.day i{display:block;width:100%;background:var(--teal);border-radius:4px 4px 0 0;min-height:0}
+.dv,.dn{font-size:12px;color:var(--mute);white-space:nowrap}
+.running #bWeek{display:none}
+button:disabled{opacity:.4}
+@media(max-width:600px){#wkStats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #logPanel{position:fixed;inset:0;background:var(--bg);z-index:5;display:flex;flex-direction:column;padding:16px max(3vw,16px);overflow:auto}
 #logPanel[hidden]{display:none}
 #logPanel .top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px}
@@ -130,6 +142,7 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
     <button id="bHr">Add heart strap</button>
     <button id="bDemo">Demo</button>
     <button id="bLog">Log</button>
+    <button id="bWeek">Week</button>
     <button id="bReset">Reset</button>
     <button id="bStop" hidden>Disconnect</button>
   </div>
@@ -180,6 +193,19 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
     <div class="scroll"><table><thead><tr><th>Measure</th><th>Today</th><th>Last time</th><th>Recent average</th><th>vs last time</th></tr></thead><tbody id="coCmp"></tbody></table></div>
     <p class="sub" id="coCmpNote" style="white-space:normal"></p></div>
   <p class="sub" style="white-space:normal">Score: time on target stroke rate, finishing the plan, holding power, heart rate drift, and power per heartbeat compared with your recent similar workouts.</p>
+</section>
+<section id="weekPanel" hidden aria-label="Weekly report">
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 id="wkTitle" style="font:700 26px/1.1 'Barlow Condensed',sans-serif;margin:0;flex:1"></h2>
+    <button id="wkPrev">◀ Earlier week</button><button id="wkNext">Later week ▶</button><button class="primary" id="bWeekClose">Close</button></div>
+  <div id="wkStats"></div>
+  <div id="wkDays" aria-label="Minutes rowed each day"></div>
+  <p class="sub" id="wkMix" style="white-space:normal;margin:8px 0 0"></p>
+  <p class="sub" id="wkBest" style="white-space:normal;margin:2px 0 12px"></p>
+  <div class="cocols">
+    <div class="cobox"><h3>Your week</h3><ul id="wkNotes"></ul></div>
+    <div class="cobox"><h3>Coach's advice</h3><ul id="wkTips"></ul></div>
+  </div>
+  <div class="cobox" style="margin-top:14px"><h3>Suggested for next week</h3><ul id="wkPlan"></ul><p class="sub" style="white-space:normal">Pick these in Workouts. The plan adapts to how this week went.</p></div>
 </section>
 <section id="planPanel" hidden aria-label="Choose a workout">
   <div class="top" style="display:flex;gap:12px;align-items:center"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Choose a workout</h2><button id="bPlanClose">Close</button></div>
@@ -738,6 +764,85 @@ function showCoach(r) {
   $('coachPanel').hidden = false;
 }
 $('bCoachClose').addEventListener('click', () => { $('coachPanel').hidden = true; });
+// ---- Weekly coach report (Monday to Sunday), built from the log on this iPad.
+const DAY = 864e5;
+const monday = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+let weekOff = 0;
+function weekData(ws, log) {
+  const we = ws + 7 * DAY, list = log.filter(r => r.date >= ws && r.date < we);
+  const sum = k => list.reduce((a, r) => a + (r[k] || 0), 0);
+  const scores = list.map(r => coach(r, log).score);
+  const wpb = list.map(r => analyse(r).wpb).filter(v => v);
+  const days = [...Array(7)].map((_, i) => list.filter(r => r.date >= ws + i * DAY && r.date < ws + (i + 1) * DAY).reduce((a, r) => a + r.secs, 0));
+  const mix = {}; list.forEach(r => { const t = planType(r); mix[t] = (mix[t] || 0) + 1; });
+  let best = null; list.forEach((r, i) => { if (!best || scores[i] > best.score) best = { r, score: scores[i] }; });
+  return { ws, list, n: list.length, secs: sum('secs'), dist: sum('dist'), kcal: sum('kcal'), score: mean(scores), wpb: mean(wpb), days, mix, best };
+}
+function weekCoach(cur, prev) {
+  const notes = [], tips = [], plan = [];
+  if (!cur.n) { notes.push('No workouts this week.'); tips.push('Start small: a 20-minute Endurance session on Easy is a good restart.'); }
+  else {
+    notes.push(`${cur.n} workout${cur.n > 1 ? 's' : ''}, ${fmtLen(Math.round(cur.secs / 60))} of rowing and ${(cur.dist / 1000).toFixed(1)} km.`);
+    if (prev.n) {
+      const d = (cur.secs / Math.max(1, prev.secs) - 1) * 100;
+      notes.push(`That's ${Math.abs(Math.round(d))}% ${d >= 0 ? 'more' : 'less'} time than the week before.`);
+      if (d > 30) tips.push('Big jump in volume this week. Keep next week about the same so your body can catch up.');
+    }
+    if (cur.wpb && prev.wpb) { const d = (cur.wpb / prev.wpb - 1) * 100;
+      notes.push(Math.abs(d) < 1 ? 'Your power per heartbeat held steady.' : `Your power per heartbeat went ${d > 0 ? 'up' : 'down'} ${Math.abs(Math.round(d))}%${d > 2 ? ', so your fitness is improving' : d < -2 ? '. Tiredness, sleep or heat can do that; watch it next week' : ''}.`); }
+    if (cur.score != null) notes.push(`Average coach score: ${Math.round(cur.score)} out of 100.`);
+    const types = Object.keys(cur.mix);
+    const hard = ['HIIT', 'Pyramid', 'Power strokes'].filter(t => cur.mix[t]).length, easy = ['Endurance', 'Recovery', 'Tempo'].filter(t => cur.mix[t]).length;
+    if (cur.n < 3) tips.push('Aim for 3 sessions next week. Short ones count.');
+    if (hard && !easy) tips.push('All your sessions were intense. Add one longer Endurance session to build your base.');
+    if (easy && !hard && cur.n >= 2) tips.push('Add one HIIT or Pyramid session to work your top end.');
+    if (cur.score >= 80) tips.push('Your scores are high: try one difficulty level up on your favourite session.');
+    if (types.length === 1 && cur.n >= 3) tips.push(`Mix it up: you only did ${types[0]} this week.`);
+  }
+  // Suggested plan for next week: keep about this week's typical length, balance hard and easy.
+  const typical = cur.n ? Math.max(15, Math.min(60, Math.round(cur.secs / cur.n / 60 / 5) * 5)) : 20;
+  const lvl = cur.score >= 80 ? 'Hard' : cur.score >= 55 || !cur.n ? 'Medium' : 'Easy';
+  plan.push(`HIIT, ${typical} min, ${lvl}`, `Endurance, ${Math.min(120, typical + 10)} min, Easy`, `${cur.mix['Power strokes'] ? 'Pyramid' : 'Power strokes'}, ${typical} min, ${lvl}`);
+  if (!tips.length) tips.push('Great balance this week. Keep it going.');
+  return { notes, tips, plan };
+}
+function renderWeek() {
+  const log = loadLog(), ws = monday(Date.now()) - weekOff * 7 * DAY;
+  const cur = weekData(ws, log), prev = weekData(ws - 7 * DAY, log), c = weekCoach(cur, prev);
+  const fmtD = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
+  $('wkTitle').textContent = `Week of ${fmtD(ws)} – ${fmtD(ws + 6 * DAY)}${weekOff === 0 ? ' (this week)' : ''}`;
+  $('wkNext').disabled = weekOff === 0;
+  const chg = (a, b, better) => { if (!b) return ''; const d = (a / b - 1) * 100; if (Math.abs(d) < 1) return 'same as last week'; return `${d > 0 ? '▲' : '▼'} ${Math.abs(Math.round(d))}% vs last week`; };
+  const stats = [
+    ['Workouts', String(cur.n), cur.n - prev.n ? `${cur.n > prev.n ? '▲' : '▼'} ${Math.abs(cur.n - prev.n)} vs last week` : prev.n ? 'same as last week' : ''],
+    ['Time', clock(cur.secs), chg(cur.secs, prev.secs)],
+    ['Distance', `${(cur.dist / 1000).toFixed(1)} km`, chg(cur.dist, prev.dist)],
+    ['Calories', `${cur.kcal} kcal`, chg(cur.kcal, prev.kcal)],
+    ['Coach score', cur.score != null ? String(Math.round(cur.score)) : '--', cur.score != null && prev.score != null ? chg(cur.score, prev.score) : ''],
+    ['Power per heartbeat', cur.wpb ? `${cur.wpb.toFixed(2)} W/bpm` : '--', cur.wpb && prev.wpb ? chg(cur.wpb, prev.wpb) : ''],
+  ];
+  $('wkStats').replaceChildren(...stats.map(([l, v, d]) => { const el = document.createElement('div'); el.className = 'mini';
+    el.innerHTML = '<div class="lab"></div><div class="v"></div><div class="sub"></div>';
+    el.children[0].textContent = l; el.children[1].textContent = v; el.children[2].textContent = d; return el; }));
+  const mx = Math.max(...cur.days, 1), names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  $('wkDays').replaceChildren(...cur.days.map((s, i) => { const el = document.createElement('div'); el.className = 'day';
+    el.innerHTML = '<span class="dv"></span><span class="bar"><i></i></span><span class="dn"></span>';
+    el.querySelector('.dv').textContent = s ? `${Math.round(s / 60)} min` : '';
+    el.querySelector('i').style.height = `${s / mx * 100}%`; el.querySelector('.dn').textContent = names[i]; return el; }));
+  const ul = (el, items) => el.replaceChildren(...items.map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
+  ul($('wkNotes'), c.notes); ul($('wkTips'), c.tips); ul($('wkPlan'), c.plan);
+  $('wkMix').textContent = cur.n ? Object.entries(cur.mix).map(([t, k]) => `${t} ×${k}`).join(' · ') : '';
+  $('wkBest').textContent = cur.best ? `Best session: ${cur.best.r.name || 'Free row'}, ${when(cur.best.r.date)}, score ${cur.best.score}` : '';
+  try { if (weekOff === 1) localStorage.setItem('rowerlive.weekSeen', String(ws)); } catch (e) {}
+}
+$('bWeek').addEventListener('click', () => { weekOff = 0; const seen = +(localStorage.getItem('rowerlive.weekSeen') || 0), lw = monday(Date.now()) - 7 * DAY;
+  if (seen < lw && weekData(lw, loadLog()).n) weekOff = 1; renderWeek(); $('weekPanel').hidden = false; showMsg(''); });
+$('wkPrev').addEventListener('click', () => { weekOff++; renderWeek(); });
+$('wkNext').addEventListener('click', () => { if (weekOff > 0) { weekOff--; renderWeek(); } });
+$('bWeekClose').addEventListener('click', () => { $('weekPanel').hidden = true; });
+// New week started and last week's report not opened yet: say so.
+try { const lw = monday(Date.now()) - 7 * DAY; if (+(localStorage.getItem('rowerlive.weekSeen') || 0) < lw && weekData(lw, loadLog()).n) showMsg("Your coach's report for last week is ready. Tap Week to see it.", true); } catch (e) {}
+
 
 
 
