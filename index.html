@@ -35,6 +35,19 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1f
 .val small{font-size:.32em;color:var(--mute);margin-left:6px;font-weight:500}
 .sub{color:var(--mute);font-size:15px;min-height:1.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #msg{margin:0 max(3vw,16px) 12px;padding:12px 16px;border-radius:12px;background:#3a2212;color:#ffd2b8}
+#msg.ok{background:#0f3b33;color:#bff3e9}
+button.go{background:var(--teal);border-color:var(--teal);color:#04262a;min-width:170px}
+button.go.on{background:var(--coral);border-color:var(--coral);color:#2a0a05}
+#logPanel{position:fixed;inset:0;background:var(--bg);z-index:5;display:flex;flex-direction:column;padding:16px max(3vw,16px);overflow:auto}
+#logPanel[hidden]{display:none}
+#logPanel .top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px}
+#logPanel h2{font:700 28px/1.05 "Barlow Condensed",sans-serif;margin:0;flex:1}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:10px 8px;border-bottom:1px solid #1d3f4b;text-align:right;white-space:nowrap}
+th{color:var(--teal);font-size:13px;font-weight:600}
+th:first-child,td:first-child{text-align:left}
+td button{min-height:36px;padding:0 12px;font-size:14px}
+.empty{color:var(--mute);padding:24px 0}
 #msg:empty{display:none}
 footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
 /* Landscape: 3 across, 2 rows, everything on one screen */
@@ -49,10 +62,12 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
   <h1>RowerLive</h1>
   <div id="status">Not connected. Wake your rower's monitor, then tap Connect rower.</div>
   <div class="btns">
+    <button class="go" id="bStart">Start workout</button>
     <button class="primary" id="bConnect">Connect rower</button>
     <button id="bAll">Show all devices</button>
     <button id="bHr">Add heart strap</button>
     <button id="bDemo">Demo</button>
+    <button id="bLog">Log</button>
     <button id="bReset">Reset</button>
     <button id="bStop" hidden>Disconnect</button>
   </div>
@@ -66,6 +81,11 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
   <section class="tile"><div class="lab">Power</div><div class="val"><span id="watts">--</span><small>W</small></div><div class="sub" id="wattsSub"></div></section>
   <section class="tile hr"><div class="lab">Heart rate</div><div class="val"><span id="hr">--</span><small>bpm</small></div><div class="sub" id="hrSub"></div></section>
 </main>
+<section id="logPanel" hidden aria-label="Workout log">
+  <div class="top"><h2>Workout log</h2><button id="bCsv">Copy as spreadsheet text</button><button class="primary" id="bClose">Close</button></div>
+  <div id="logBody"></div>
+  <p class="sub" style="white-space:normal">Saved in Bluefy on this iPad. Clearing Bluefy's website data deletes it.</p>
+</section>
 <footer>Works in a browser with Web Bluetooth: Bluefy on iPad, Chrome or Edge on a computer. Uses the standard Fitness Machine (FTMS) protocol.</footer>
 <script>
 {
@@ -84,23 +104,97 @@ const clock = s => s == null ? '0:00' : s >= 3600
 const rate = r => r == null ? '--' : (r % 1 ? r.toFixed(1) : String(r));
 
 function render() {
+  const s = w ? summary() : null;
   $('pace').textContent = pace(m.pace);
-  $('paceSub').textContent = m.avgPace ? `avg ${pace(m.avgPace)}` : '';
+  $('paceSub').textContent = s ? (s.avgPace ? `workout avg ${pace(s.avgPace)}` : '') : (m.avgPace ? `avg ${pace(m.avgPace)}` : '');
   $('rate').textContent = rate(m.rate);
-  $('rateSub').textContent = [m.strokes != null ? `${m.strokes} strokes` : '', m.avgRate ? `avg ${rate(m.avgRate)}` : ''].filter(Boolean).join(' · ');
-  $('dist').textContent = m.dist ?? 0;
-  $('distSub').textContent = m.kcal != null ? `${m.kcal} kcal` : '';
-  $('time').textContent = clock(m.time);
-  $('timeSub').textContent = m.remaining != null ? `${clock(m.remaining)} left` : '';
+  $('rateSub').textContent = s
+    ? `${s.strokes} strokes${s.avgRate ? ` · avg ${rate(s.avgRate)}` : ''}`
+    : [m.strokes != null ? `${m.strokes} strokes` : '', m.avgRate ? `avg ${rate(m.avgRate)}` : ''].filter(Boolean).join(' · ');
+  $('dist').textContent = s ? s.dist : (m.dist ?? 0);
+  $('distSub').textContent = s ? `${s.kcal} kcal` : (m.kcal != null ? `${m.kcal} kcal` : '');
+  $('time').textContent = clock(s ? s.secs : m.time);
+  $('timeSub').textContent = s ? (w.running ? 'workout running' : 'workout finished') : (m.remaining != null ? `${clock(m.remaining)} left` : 'tap Start workout to count from zero');
   $('watts').textContent = m.watts ?? '--';
-  $('wattsSub').textContent = [m.avgWatts != null ? `avg ${m.avgWatts} W` : '', m.resistance != null ? `resistance ${m.resistance}` : ''].filter(Boolean).join(' · ');
+  $('wattsSub').textContent = s ? (s.avgWatts ? `workout avg ${s.avgWatts} W` : '')
+    : [m.avgWatts != null ? `avg ${m.avgWatts} W` : '', m.resistance != null ? `resistance ${m.resistance}` : ''].filter(Boolean).join(' · ');
   const hr = strapHr ?? m.hr;
   $('hr').textContent = hr ?? '--';
-  $('hrSub').textContent = hrDev ? (hrDev.name || 'Heart strap') : '';
+  $('hrSub').textContent = [hrDev ? (hrDev.name || 'Heart strap') : '', s && s.hrMax ? `max ${s.hrMax}` : ''].filter(Boolean).join(' · ');
+  const b = $('bStart'); b.textContent = w && w.running ? 'Stop workout' : 'Start workout'; b.classList.toggle('on', !!(w && w.running));
 }
 
+// ---- Workout: counts from zero at Start, handles the rower resetting its own counters.
+let w = null;
+const LOGKEY = 'rowerlive.workouts';
+const loadLog = () => { try { return JSON.parse(localStorage.getItem(LOGKEY)) || []; } catch (e) { return []; } };
+const saveLog = a => { try { localStorage.setItem(LOGKEY, JSON.stringify(a)); return true; } catch (e) { return false; } };
+
+function summary() {
+  const secs = Math.floor(((w.endedAt || Date.now()) - w.startedAt) / 1000);
+  return { date: w.startedAt, secs, dist: w.dist, strokes: w.strokes, kcal: w.kcal,
+    avgPace: w.dist > 0 ? Math.round(secs / (w.dist / 500)) : null,
+    avgRate: secs > 0 && w.strokes ? Math.round(w.strokes / (secs / 60) * 10) / 10 : null,
+    avgWatts: w.wattN ? Math.round(w.wattSum / w.wattN) : null, hrMax: w.hrMax || null,
+    machine: rowerDev?.name || (demoTimer ? 'Demo' : '') };
+}
+function accumulate() {
+  if (!w) return;
+  for (const k of ['dist', 'strokes', 'kcal']) {
+    const v = m[k]; if (v == null) continue;
+    const prev = w.last[k];
+    if (w.running && prev != null && v !== prev) w[k] += v > prev ? v - prev : v; // v < prev: rower reset to 0
+    w.last[k] = v;
+  }
+  if (!w.running) return;
+  if (m.watts > 0) { w.wattSum += m.watts; w.wattN++; }
+  const hr = strapHr ?? m.hr; if (hr) w.hrMax = Math.max(w.hrMax, hr);
+}
+function startWorkout() {
+  w = { startedAt: Date.now(), endedAt: null, running: true, dist: 0, strokes: 0, kcal: 0, wattSum: 0, wattN: 0, hrMax: 0,
+        last: { dist: m.dist, strokes: m.strokes, kcal: m.kcal } };
+  showMsg(''); keepAwake(); render();
+}
+function stopWorkout() {
+  w.running = false; w.endedAt = Date.now();
+  const s = summary();
+  if (s.secs < 10 && s.dist === 0) { showMsg('Workout too short to save.'); render(); return; }
+  const log = loadLog(); log.unshift(s);
+  const ok = saveLog(log);
+  showMsg(ok ? `Saved: ${s.dist} m in ${clock(s.secs)}${s.avgPace ? `, avg ${pace(s.avgPace)} /500m` : ''}. Tap Log to see all workouts.`
+             : 'Workout finished, but this browser would not let me save it.', ok);
+  render();
+}
+
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = t => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function renderLog() {
+  const log = loadLog();
+  $('logBody').innerHTML = !log.length ? '<p class="empty">No workouts yet. Tap Start workout, row, then Stop workout.</p>' :
+    `<div class="scroll"><table><thead><tr><th>Date</th><th>Time</th><th>Distance</th><th>Avg /500m</th><th>Avg spm</th><th>Avg W</th><th>kcal</th><th>Max HR</th><th></th></tr></thead><tbody>` +
+    log.map((r, i) => `<tr><td>${esc(when(r.date))}</td><td>${esc(clock(r.secs))}</td><td>${esc(r.dist)} m</td><td>${esc(pace(r.avgPace))}</td>
+      <td>${esc(r.avgRate ?? '--')}</td><td>${esc(r.avgWatts ?? '--')}</td><td>${esc(r.kcal)}</td><td>${esc(r.hrMax ?? '--')}</td>
+      <td><button data-del="${i}">Delete</button></td></tr>`).join('') + '</tbody></table></div>';
+}
+$('logBody').addEventListener('click', e => {
+  const i = e.target.dataset?.del; if (i == null) return;
+  const b = e.target;
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again'; return; }
+  const log = loadLog(); log.splice(+i, 1); saveLog(log); renderLog();
+});
+$('bLog').addEventListener('click', () => { renderLog(); $('logPanel').hidden = false; });
+$('bClose').addEventListener('click', () => { $('logPanel').hidden = true; });
+$('bCsv').addEventListener('click', async () => {
+  const rows = [['Date', 'Seconds', 'Metres', 'Avg pace /500m', 'Avg spm', 'Avg W', 'kcal', 'Max HR'],
+    ...loadLog().map(r => [new Date(r.date).toLocaleString(), r.secs, r.dist, pace(r.avgPace), r.avgRate ?? '', r.avgWatts ?? '', r.kcal, r.hrMax ?? ''])];
+  try { await navigator.clipboard.writeText(rows.map(r => r.join('\t')).join('\n')); $('bCsv').textContent = 'Copied'; }
+  catch (e) { $('bCsv').textContent = 'Copy not allowed here'; }
+  setTimeout(() => { $('bCsv').textContent = 'Copy as spreadsheet text'; }, 2000);
+});
+$('bStart').addEventListener('click', () => (w && w.running ? stopWorkout() : startWorkout()));
+
 function setStatus(text, live) { const s = $('status'); s.textContent = text; s.className = live ? 'live' : ''; }
-function showMsg(text) { $('msg').textContent = text || ''; }
+function showMsg(text, ok) { const el = $('msg'); el.textContent = text || ''; el.className = ok ? 'ok' : ''; }
 
 // FTMS Rower Data (0x2AD1), little-endian. Bit 0 is inverted: 0 means stroke rate + count are present.
 function parseRower(dv) {
@@ -165,7 +259,7 @@ async function startRower() {
   try { svc = await server.getPrimaryService(FTMS); }
   catch (e) { showMsg(`${rowerDev.name || 'This device'} doesn't offer the standard Fitness Machine (FTMS) service. Tell Claude your rower model.`); rowerDev.gatt.disconnect(); return; }
   const ch = await svc.getCharacteristic(ROWER_DATA);
-  ch.addEventListener('characteristicvaluechanged', e => { Object.assign(m, parseRower(e.target.value)); lastData = Date.now(); render(); });
+  ch.addEventListener('characteristicvaluechanged', e => { Object.assign(m, parseRower(e.target.value)); lastData = Date.now(); accumulate(); render(); });
   await ch.startNotifications();
   // Some rowers only stream after "Request Control" (opcode 0x00).
   try { const cp = await svc.getCharacteristic(CONTROL); await cp.startNotifications(); await cp.writeValue(new Uint8Array([0])); } catch (e) {}
@@ -214,7 +308,7 @@ function startDemo() {
     const t = (Date.now() - demoT0) / 1000, p = Math.round(125 + 6 * Math.sin(t / 15));
     Object.assign(m, { rate: Math.round((24 + 3 * Math.sin(t / 20)) * 2) / 2, strokes: Math.floor(t * 24 / 60), dist: Math.floor(t * 500 / 125),
       pace: p, watts: Math.round(2.8 / (p / 500) ** 3), time: Math.floor(t), kcal: Math.floor(t / 6), hr: Math.min(165, 95 + Math.floor(t / 4)) });
-    render();
+    accumulate(); render();
   }, 1000);
 }
 function stopDemo() { if (demoTimer) { clearInterval(demoTimer); demoTimer = null; } }
@@ -223,9 +317,9 @@ $('bConnect').addEventListener('click', () => connectRower(false));
 $('bAll').addEventListener('click', () => connectRower(true));
 $('bHr').addEventListener('click', connectHr);
 $('bDemo').addEventListener('click', startDemo);
-$('bReset').addEventListener('click', () => { m = {}; demoT0 = Date.now(); render(); });
+$('bReset').addEventListener('click', () => { if (w && w.running) { showMsg('Stop the workout first.'); return; } m = {}; w = null; demoT0 = Date.now(); showMsg(''); render(); });
 $('bStop').addEventListener('click', disconnect);
-setInterval(() => { if (rowerDev && lastData) setStatus(Date.now() - lastData < 5000 ? `Live from ${rowerDev.name || 'rower'}` : 'Connected, waiting for data. Start rowing.', Date.now() - lastData < 5000); }, 1000);
+setInterval(() => { if (w && w.running) render(); if (rowerDev && lastData) setStatus(Date.now() - lastData < 5000 ? `Live from ${rowerDev.name || 'rower'}` : 'Connected, waiting for data. Start rowing.', Date.now() - lastData < 5000); }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (rowerDev || demoTimer)) keepAwake(); });
 render();
 }
