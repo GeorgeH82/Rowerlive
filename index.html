@@ -123,6 +123,8 @@ button.go.on{background:var(--coral);border-color:var(--coral);color:#2a0a05}
 .cobox ul{margin:0;padding-left:18px}.cobox li{margin:6px 0}
 td.up{color:#7ef0c8}td.down{color:#ffb35c}
 @media(max-width:700px){.cocols{grid-template-columns:minmax(0,1fr)}}
+#hrPanel{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;padding:16px max(3vw,16px) 28px}
+#hrPanel[hidden]{display:none}
 #pbPanel{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;padding:16px max(3vw,16px) 28px}
 #pbPanel[hidden]{display:none}
 #pbBody{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
@@ -159,6 +161,24 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
 @media(orientation:landscape){main{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}.val{font-size:clamp(40px,min(7vw,16vh),150px)}.big .val{font-size:clamp(44px,min(8vw,19vh),170px)}footer{display:none}}
 .connected #bConnect,.connected #bAll{display:none}
 @media(max-width:600px) and (orientation:portrait){body{height:auto}main{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-rows:auto}.val{font-size:72px}.big .val{font-size:88px}}
+.mini .v small{font-size:.5em;color:var(--mute);margin-left:4px}
+.mini.hr.ok .v{color:#7ef0c8}.mini.hr.low .v,.mini.hr.high .v{color:#ffb35c}
+.zrow{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr) 110px;gap:12px;align-items:center;margin:8px 0;font-size:14px}
+.zrow .zb{height:14px;background:#1d3f4b;border-radius:4px;overflow:hidden}.zrow .zb i{display:block;height:100%;border-radius:4px;background:var(--coral)}
+.zrow .zt{text-align:right;font-variant-numeric:tabular-nums}.zrow .zl b{display:block}.zrow .zl span{color:var(--mute);font-size:13px}
+.hrform{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-end;margin:14px 0}
+.hrform label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--teal);font-weight:600}
+input.txt,.hrform input,table.edit input,table.edit select,#cRepBox input,#cRepBox select{font:600 16px Inter,sans-serif;min-height:44px;background:var(--panel);color:var(--ink);border:1px solid #23505e;border-radius:10px;padding:0 10px}
+.hrform input{width:150px}input.txt{width:min(420px,100%)}
+table.edit td{padding:6px 4px;text-align:left}table.edit th{text-align:left}
+table.edit input{width:64px;text-align:center}table.edit select{max-width:170px}
+table.edit td button{min-width:40px;padding:0 8px}
+table.edit .sname{display:block;font-size:12px;color:var(--mute);margin-top:2px;font-weight:400}
+#cRepBox{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}#cRepBox[hidden]{display:none}#cRepBox input{width:72px;text-align:center}
+.card.new{border-style:dashed}
+.mine .profile{height:26px;margin:4px 0 2px;width:100%}
+.mine .row{display:flex;gap:8px;margin-top:6px}
+#pHrNote{white-space:normal}#pHrNote button{margin-left:6px;min-height:36px}
 @media(prefers-reduced-motion:no-preference){.val{transition:color .3s}}
 </style>
 </head>
@@ -180,6 +200,7 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
       <button id="bLog">Workout log</button>
       <button id="bWeek">Weekly report</button>
       <button id="bPBs">Personal bests</button>
+      <button id="bHrZ">Heart rate zones</button>
       <button id="bHr">Add heart strap</button>
       <button id="bAll">Show all Bluetooth devices</button>
       <button id="bDemo">Demo mode</button>
@@ -233,6 +254,7 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
     <div class="cobox"><h3>How it went</h3><ul id="coNotes"></ul></div>
     <div class="cobox"><h3>Coach's tips</h3><ul id="coTips"></ul></div>
   </div>
+  <div class="cobox" id="coZones" hidden style="margin-top:14px"><h3>Time in heart rate zones</h3><div id="coZoneBars"></div><p class="sub" id="coZoneNote" style="white-space:normal;margin:6px 0 0"></p></div>
   <div class="pbnew" id="coPB" hidden><h3>New personal bests</h3><ul id="coPBList"></ul></div>
   <div class="cobox" style="margin-top:14px"><h3>Compared with similar workouts</h3>
     <div class="scroll"><table><thead><tr><th>Measure</th><th>Today</th><th>Last time</th><th>Recent average</th><th>vs last time</th></tr></thead><tbody id="coCmp"></tbody></table></div>
@@ -257,19 +279,47 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
   <div id="pbBody"></div>
   <p class="sub" style="white-space:normal">Fastest distances and most metres in a time are found anywhere inside a workout, so a 5k row can set your 2k best. They count from workouts recorded after today's update.</p>
 </section>
+<section id="hrPanel" hidden aria-label="Heart rate zones">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Heart rate zones</h2><button class="primary" id="bHrClose">Close</button></div>
+  <p class="sub" style="white-space:normal">Zones come from your maximum heart rate. Enter it if you know it (the highest you've ever seen in a flat-out effort), or just your age for an estimate.</p>
+  <div class="hrform">
+    <label>Maximum heart rate (bpm)<input type="number" id="hrMax" inputmode="numeric" min="120" max="230" placeholder="e.g. 182"></label>
+    <label>or your age<input type="number" id="hrAge" inputmode="numeric" min="10" max="100" placeholder="e.g. 43"></label>
+    <button class="primary" id="hrSave">Save</button>
+  </div>
+  <p class="sub" id="hrSrc" style="white-space:normal;color:var(--teal)"></p>
+  <div class="scroll"><table><thead><tr><th>Zone</th><th>Heart rate</th><th style="text-align:left">How it feels and what it does</th></tr></thead><tbody id="hrZones"></tbody></table></div>
+  <p class="sub" style="white-space:normal">The heart rate tile and chart show which zone you're in. The coach report shows your time in each zone.</p>
+</section>
 <section id="planPanel" hidden aria-label="Choose a workout">
   <div class="top" style="display:flex;gap:12px;align-items:center"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Choose a workout</h2><button id="bPlanClose">Close</button></div>
   <div id="pRecentWrap"><h3>Your last workouts</h3><div class="cards" id="pRecent"></div></div>
+  <div id="pMineWrap" hidden><h3>My workouts</h3><div class="cards" id="pMine"></div></div>
   <h3>Type</h3><div class="cards" id="pTypes"></div>
+  <div id="pStd">
   <h3>Length: <span id="pMinVal"></span></h3>
   <div class="slide"><input type="range" id="pMin" min="10" max="120" step="5" aria-label="Workout length in minutes"><span class="ends"><span>10 min</span><span>2 hours</span></span></div>
   <h3>Difficulty</h3><div class="chips" id="pLvl"></div>
   <h3>My stroke rates: <span id="pShiftVal"></span></h3>
   <div class="slide"><input type="range" id="pShift" min="-4" max="10" step="1" aria-label="Shift all stroke rate targets"><span class="ends"><span>Slower</span><span>Faster</span></span></div>
   <p class="sub" style="white-space:normal">Moves every stroke rate target up or down. Saved for all future workouts, and you can change it any time.</p>
+  </div>
+  <div id="pCustom" hidden>
+    <h3>Name</h3><input class="txt" id="cName" maxlength="40" aria-label="Workout name">
+    <h3>Steps</h3>
+    <div class="scroll"><table class="edit"><thead><tr><th>Step</th><th>Min</th><th>Sec</th><th>Stroke rate</th><th>Resistance</th><th>Heart zone</th><th></th></tr></thead><tbody id="cSteps"></tbody></table></div>
+    <div class="chips" style="margin-top:10px"><button id="cAdd">+ Add a step</button><button id="cRep">+ Add intervals</button></div>
+    <div id="cRepBox" class="cobox" hidden>Repeat <input type="number" id="rN" inputmode="numeric" min="1" max="30" value="6" aria-label="Repeats"> times:
+      <select id="rWz" aria-label="Work step"></select> for <input type="number" id="rWs" inputmode="numeric" min="5" step="5" value="60" aria-label="Work seconds"> s, then
+      <select id="rRz" aria-label="Rest step"></select> for <input type="number" id="rRs" inputmode="numeric" min="5" step="5" value="60" aria-label="Rest seconds"> s
+      <button class="primary" id="cRepAdd">Add them</button></div>
+    <div class="chips" style="margin-top:14px"><button class="primary" id="cSave">Save to My workouts</button><button id="cNew">Start a new one</button><button id="cDel" hidden>Delete from My workouts</button></div>
+    <p class="sub" id="cNote" style="white-space:normal;color:var(--teal)"></p>
+  </div>
   <div id="pTitle"></div>
   <div class="profile" id="pProfile"></div>
-  <div class="scroll"><table><thead><tr><th>Starts</th><th>Step</th><th>Length</th><th>Stroke rate</th><th>Pace /500m</th><th>Resistance</th></tr></thead><tbody id="pSteps"></tbody></table></div>
+  <div class="scroll"><table><thead id="pHead"></thead><tbody id="pSteps"></tbody></table></div>
+  <p class="sub" id="pHrNote" hidden><span></span><button id="pHrSet">Set my heart rate zones</button></p>
   <p class="sub" id="pPaceNote" style="white-space:normal"></p>
   <p class="sub" style="white-space:normal">Resistance is on your rower's 1 to 16 scale. Turn the knob when the screen asks; the app tells you at each step.</p>
   <div class="planbar"><button class="go" id="bPlanGo">Start this workout</button></div>
@@ -314,7 +364,9 @@ function render() {
     : [m.avgWatts != null ? `avg ${m.avgWatts} W` : '', m.resistance != null ? `resistance ${m.resistance}` : ''].filter(Boolean).join(' · ');
   const hr = strapHr ?? m.hr;
   $('hr').textContent = hr ?? '--';
-  $('hrSub').textContent = [hrDev ? (hrDev.name || 'Heart strap') : '', s && s.hrMax ? `max ${s.hrMax}` : ''].filter(Boolean).join(' · ');
+  const hz = hr ? zoneOf(hr, MX().v) : null;
+  if (hrWarn && hr) { hrWarn = false; showMsg(''); }
+  $('hrSub').textContent = [hz != null ? (hz ? `Zone ${hz} · ${HZ[hz - 1].name}` : 'Below zone 1') : '', hrDev ? (hrDev.name || 'Heart strap') : '', s && s.hrMax ? `max ${s.hrMax}` : ''].filter(Boolean).join(' · ');
   const b = $('bStart'); b.textContent = w && w.running ? 'Stop workout' : 'Free row'; b.classList.toggle('on', !!(w && w.running));
   for (const id of ['pace', 'rate', 'watts', 'hr', 'cPace', 'cRate', 'cWatts', 'cHr']) { const el = $(id); (el.closest('.val') || el).classList.toggle('empty', /^-/.test(el.textContent)); }
   pills();
@@ -326,6 +378,8 @@ function render() {
   guide(s ? s.secs : 0);
   $('cPace').textContent = $('pace').textContent; $('cRate').textContent = $('rate').textContent; $('cDist').textContent = $('dist').textContent;
   $('cTime').textContent = $('time').textContent; $('cWatts').textContent = $('watts').textContent; $('cHr').textContent = $('hr').textContent;
+  if (hz) { const sm = document.createElement('small'); sm.textContent = `Z${hz}`; $('cHr').append(sm); }
+  const htc = $('hr').closest('.tile').classList; $('cHr').parentElement.className = 'mini hr' + ['ok', 'low', 'high'].filter(c => htc.contains(c)).map(c => ' ' + c).join('');
   const rt = $('rate').closest('.tile').classList; $('cRateBox').className = 'mini' + ['ok', 'low', 'high'].filter(c => rt.contains(c)).map(c => ' ' + c).join('');
   const ptc = $('pace').closest('.tile').classList; $('cPace').parentElement.className = 'mini' + ['fast', 'slow', 'pok'].filter(c => ptc.contains(c)).map(c => ' ' + c).join('');
   applyView();
@@ -386,8 +440,10 @@ function offerResume() {
 function startWorkout(plan) {
   w = { startedAt: Date.now(), endedAt: null, running: true, dist: 0, strokes: 0, kcal: 0, wattSum: 0, wattN: 0, hrMax: 0,
         plan: plan && plan.steps ? plan : null, last: { dist: m.dist, strokes: m.strokes, kcal: m.kcal } };
-  lastStep = -1; beep(0);
-  showMsg(''); keepAwake(); render();
+  lastStep = -1; hrOut = 0; hrNudge = -999; hrLastS = -1; beep(0);
+  showMsg(''); keepAwake();
+  if (w.plan && w.plan.steps.some(s => s.hr) && !(strapHr ?? m.hr)) hrWarn = true, showMsg('This workout follows your heart rate. Hold the handle sensors, or tap More, then Add heart strap.');
+  render();
 }
 function stopWorkout() {
   w.running = false; w.endedAt = Date.now(); clearCurrent();
@@ -395,7 +451,8 @@ function stopWorkout() {
   if (s.secs < 10 && s.dist === 0) { showMsg('Workout too short to save.'); render(); return; }
   const smp = w.samples || [];
   s.samples = smp.filter((p, i) => p[0] % 5 === 0 || i === smp.length - 1);
-  s.plan = w.plan ? { title: w.plan.title, type: TYPES.find(t => t.id === w.plan.type)?.name, minutes: w.plan.minutes, level: w.plan.level, steps: w.plan.steps } : null;
+  s.plan = w.plan ? { title: w.plan.title, type: w.plan.custom ? w.plan.name : TYPES.find(t => t.id === w.plan.type)?.name, custom: w.plan.custom || undefined, minutes: w.plan.minutes, level: w.plan.level, steps: w.plan.steps } : null;
+  mxCache = null;
   const log = loadLog(); log.unshift(s);
   const ok = saveLog(log);
   if (ok) { if (!w.plan) say('Workout saved. Well done.'); setTimeout(() => showCoach(s, true), 600); }
@@ -449,7 +506,7 @@ $('fRestore').addEventListener('change', async e => {
     const log = loadLog(), have = new Set(log.map(r => r.date));
     const add = ok.filter(r => !have.has(r.date));
     const merged = log.concat(add).sort((a, b) => b.date - a.date);
-    if (!saveLog(merged)) throw new Error('storage full');
+    if (!saveLog(merged)) throw new Error('storage full'); mxCache = null;
     renderLog(); logNote(`Restored ${add.length} workout${add.length === 1 ? '' : 's'}${ok.length - add.length ? ` (${ok.length - add.length} were already here)` : ''}.`, true);
   } catch (err) { logNote(`Couldn't restore that file: ${errText(err)}`); }
 });
@@ -493,6 +550,8 @@ const TYPES = [
   { id: 'power', name: 'Power strokes', blurb: 'Heavy resistance and slow, strong strokes with easy breaks. Builds strength.' },
   { id: 'tempo', name: 'Tempo', blurb: 'Long blocks just below your limit. Raises the pace you can keep up.' },
   { id: 'recovery', name: 'Recovery', blurb: 'Light, easy rowing to loosen up on a rest day.' },
+  { id: 'hrz', name: 'Heart rate zone 2', blurb: 'Steady rowing that keeps your heart in its easy zone. Builds your aerobic base. Needs heart rate.' },
+  { id: 'custom', name: 'Build your own', blurb: 'Make your own steps and intervals, then save it to My workouts.' },
 ];
 const fmtLen = mn => mn < 60 ? `${mn} min` : `${Math.floor(mn / 60)} h${mn % 60 ? ` ${mn % 60} min` : ''}`;
 const LEVELS = ['Easy', 'Medium', 'Hard'];
@@ -537,6 +596,11 @@ function makePlan(type, minutes, level, shift = 0) {
   } else if (type === 'tempo') {
     const k = [240, 360, 480][level];
     fill([step('strong', k, 'Tempo'), step('easy', 120)]);
+  } else if (type === 'hrz') {
+    // One long block steered by heart rate: Easy = low zone 2, Hard = top of zone 2.
+    const z2 = step('steady', M, 'Zone 2 rowing'), mx = MX().v, [a, b] = [[.6, .68], [.62, .7], [.66, .74]][level];
+    z2.spm = [19 + shift, 24 + shift].map(v => Math.max(12, v)); z2.hr = [Math.round(a * mx), Math.round(b * mx)];
+    main.push(z2); M = 0;
   } else {
     main.push(step('easy', M, 'Easy rowing')); M = 0;
   }
@@ -562,6 +626,8 @@ const shiftText = v => v === 0 ? 'standard' : `${v > 0 ? '+' : ''}${v} spm ${v >
 // Settings of a saved workout, so it can be picked again (older entries: read them from the title).
 function planOf(r) {
   if (!r.plan) return null;
+  if (r.plan.custom) { const c = { name: r.plan.type || 'My workout', steps: r.plan.steps.map(({ pace, hr, ...s }) => ({ ...s })) };
+    const saved = loadMine().find(x => x.name === c.name); if (saved) c.id = saved.id; return { type: 'custom', custom: c }; }
   const parts = (r.plan.title || '').split(' · ');
   const tname = r.plan.type || parts[0];
   const t = TYPES.find(x => x.name === tname); if (!t) return null;
@@ -588,25 +654,41 @@ function renderRecent() {
     return el;
   }));
 }
+function curPlan() {
+  const base = paceBase(loadLog());
+  if (pick.type === 'custom') return addPace(customPlan(pick.custom ||= starter()), base);
+  return addPace(makePlan(pick.type, pick.minutes, pick.level, pick.shift || 0), base);
+}
 function renderPicker() {
-  renderRecent();
+  renderRecent(); renderMine();
   pick.shift = pick.shift || 0;
-  const plan = addPace(makePlan(pick.type, pick.minutes, pick.level, pick.shift), paceBase(loadLog()));
+  const cu = pick.type === 'custom';
+  $('pStd').hidden = cu; $('pCustom').hidden = !cu;
   $('pMin').value = pick.minutes; $('pMinVal').textContent = fmtLen(pick.minutes);
   $('pShift').value = pick.shift; $('pShiftVal').textContent = shiftText(pick.shift);
-  $('pTypes').innerHTML = TYPES.map(t => `<button class="card${t.id === pick.type ? ' sel' : ''}" data-type="${t.id}"><b>${esc(t.name)}</b><span>${esc(t.blurb)}</span></button>`).join('');
+  $('pTypes').innerHTML = TYPES.map(t => `<button class="card${t.id === pick.type ? ' sel' : ''}${t.id === 'custom' ? ' new' : ''}" data-type="${t.id}"><b>${esc(t.name)}</b><span>${esc(t.blurb)}</span></button>`).join('');
   $('pLvl').innerHTML = LEVELS.map((x, i) => `<button class="chip${i === pick.level ? ' sel' : ''}" data-lvl="${i}">${x}</button>`).join('');
+  if (cu) { pick.custom ||= starter(); renderEditor(); }
+  renderPreview();
+}
+function renderPreview() {
+  const plan = curPlan(), hasHr = plan.steps.some(s => s.hr);
   $('pTitle').textContent = plan.title;
   $('pPaceNote').textContent = plan.paceBase ? `Pace targets come from your recent rows (your typical pace is ${pace(plan.paceBase)} /500m) and update as you get fitter.` : 'Pace targets appear after two workouts of 10 minutes or more.';
+  const mx = MX();
+  $('pHrNote').hidden = !hasHr;
+  $('pHrNote').firstChild.textContent = `Heart rate targets use a maximum heart rate of ${mx.v} bpm${mx.src === 'set' ? '' : mx.src === 'age' ? ' (from your age)' : mx.src === 'seen' ? ' (the highest seen in your workouts)' : ' (a guess until you set yours)'}.`;
   $('pProfile').innerHTML = profileHtml(plan);
+  $('pHead').innerHTML = `<tr><th>Starts</th><th>Step</th><th>Length</th><th>Stroke rate</th>${hasHr ? '<th>Heart rate</th>' : ''}<th>Pace /500m</th><th>Resistance</th></tr>`;
   let t = 0;
-  $('pSteps').innerHTML = plan.steps.map(s => { const r = `<tr><td>${clock(t)}</td><td><i style="background:${ZONES[s.zone].col}"></i>${esc(s.name)}</td><td>${fmtMin(s.secs)}</td><td>${s.spm[0]}–${s.spm[1]} spm</td><td>${s.pace ? `${pace(s.pace[0])}–${pace(s.pace[1])}` : '--'}</td><td>${s.res} / 16</td></tr>`; t += s.secs; return r; }).join('');
+  $('pSteps').innerHTML = plan.steps.map(s => { const r = `<tr><td>${clock(t)}</td><td><i style="background:${ZONES[s.zone].col}"></i>${esc(s.name)}</td><td>${fmtMin(s.secs)}</td><td>${s.spm[0]}–${s.spm[1]} spm</td>${hasHr ? `<td>${s.hr ? `${s.hr[0]}–${s.hr[1]}` : '--'}</td>` : ''}<td>${s.pace ? `${pace(s.pace[0])}–${pace(s.pace[1])}` : '--'}</td><td>${s.res} / 16</td></tr>`; t += s.secs; return r; }).join('');
+  $('bPlanGo').disabled = !plan.steps.length;
   try { localStorage.setItem(PREFKEY, JSON.stringify(pick)); } catch (e) {}
 }
 $('planPanel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.again != null) { const p = planOf(loadLog()[+b.dataset.again]); if (p) { Object.assign(pick, p); renderPicker(); $('pTitle').scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
-  if (b.dataset.type) pick.type = b.dataset.type;
+  if (b.dataset.again != null) { const p = planOf(loadLog()[+b.dataset.again]); if (p) { Object.assign(pick, p); $('cNote').textContent = ''; renderPicker(); $('pTitle').scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
+  if (b.dataset.type) { pick.type = b.dataset.type; if (pick.type === 'custom') $('cNote').textContent = ''; }
   else if (b.dataset.lvl) pick.level = +b.dataset.lvl;
   else return;
   renderPicker();
@@ -617,7 +699,7 @@ $('pShift').addEventListener('input', e => { pick.shift = +e.target.value; rende
 $('bPlanClose').addEventListener('click', () => { $('planPanel').hidden = true; });
 $('bPlanGo').addEventListener('click', () => {
   $('planPanel').hidden = true;
-  const plan = addPace(makePlan(pick.type, pick.minutes, pick.level, pick.shift || 0), paceBase(loadLog()));
+  const plan = curPlan(); if (!plan.steps.length) return;
   countdown(() => startWorkout(plan));
 });
 
@@ -638,14 +720,16 @@ function say(text) {
   if (!voiceOn) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; speechSynthesis.speak(u); } catch (e) {}
 }
-const spoken = s => `${s.name}, ${s.secs >= 60 && !(s.secs % 60) ? `${s.secs / 60} minute${s.secs > 60 ? 's' : ''}` : `${s.secs} seconds`}. Rate ${s.spm[0]} to ${s.spm[1]}.${s.pace ? ` Pace ${Math.floor(s.pace[1] / 60)} ${String(s.pace[1] % 60).padStart(2, '0')}.` : ''} Resistance ${s.res}.`;
+const spoken = s => `${s.name}, ${s.secs >= 60 && !(s.secs % 60) ? `${s.secs / 60} minute${s.secs > 60 ? 's' : ''}` : `${s.secs} seconds`}.${s.hr ? ` Keep your heart rate between ${s.hr[0]} and ${s.hr[1]}.` : ''} Rate ${s.spm[0]} to ${s.spm[1]}.${s.pace ? ` Pace ${Math.floor(s.pace[1] / 60)} ${String(s.pace[1] % 60).padStart(2, '0')}.` : ''} Resistance ${s.res}.`;
 function stepAt(plan, secs) {
   let t = 0;
   for (let i = 0; i < plan.steps.length; i++) { if (secs < t + plan.steps[i].secs) return { i, left: t + plan.steps[i].secs - secs }; t += plan.steps[i].secs; }
   return { i: plan.steps.length, left: 0 };
 }
+let hrOut = 0, hrNudge = -999, hrLastS = -1, hrWarn = false;
 function guide(secs) {
   const plan = w && w.plan, g = $('guide');
+  $('hr').closest('.tile').classList.remove('low', 'high', 'ok');
   document.body.classList.toggle('guided', !!plan);
   if (!plan) { g.hidden = true; return; }
   g.hidden = false;
@@ -661,7 +745,7 @@ function guide(secs) {
   if (w.running && !w.pausedAt && left === 4 && next) beep(1);
   $('gName').textContent = s.name;
   $('gName').style.color = ZONES[s.zone].col;
-  $('gTarget').textContent = `Rate ${s.spm[0]}–${s.spm[1]} spm${s.pace ? ` · Pace ${pace(s.pace[0])}–${pace(s.pace[1])}` : ''} · Resistance ${s.res} / 16${autoRes ? ' (set for you)' : ''}`;
+  $('gTarget').textContent = `${s.hr ? `Heart rate ${s.hr[0]}–${s.hr[1]} · ` : ''}Rate ${s.spm[0]}–${s.spm[1]} spm${s.pace ? ` · Pace ${pace(s.pace[0])}–${pace(s.pace[1])}` : ''} · Resistance ${s.res} / 16${autoRes ? ' (set for you)' : ''}`;
   $('gLeft').textContent = !w.running ? 'Done' : w.pausedAt ? 'Paused' : clock(left);
   $('gNext').textContent = next ? `Next: ${next.name} · ${fmtMin(next.secs)} · ${next.spm[0]}–${next.spm[1]} spm · res ${next.res}` : 'Last step';
   $('gTitle').textContent = `${plan.title} · step ${Math.min(i + 1, plan.steps.length)} of ${plan.steps.length}`;
@@ -673,6 +757,16 @@ function guide(secs) {
     const cls = r < s.spm[0] - .5 ? 'low' : r > s.spm[1] + .5 ? 'high' : 'ok';
     tile.classList.add(cls);
     $('rateSub').textContent = `target ${s.spm[0]}–${s.spm[1]} · ${cls === 'low' ? 'speed up' : cls === 'high' ? 'slow down' : 'on target'}`;
+  }
+  // Heart rate coaching (heart-rate-led steps): tile colour, words, and a spoken nudge after 30 s out of zone
+  if (w.running && s.hr) {
+    const h = strapHr ?? m.hr, ht = $('hr').closest('.tile');
+    if (h) {
+      const c = h < s.hr[0] - 2 ? 'low' : h > s.hr[1] + 2 ? 'high' : 'ok'; ht.classList.add(c);
+      $('hrSub').textContent = `target ${s.hr[0]}–${s.hr[1]} · ${c === 'low' ? 'row a bit harder' : c === 'high' ? 'ease off' : 'in zone'}`;
+      if (secs !== hrLastS && !w.pausedAt) { hrLastS = secs; hrOut = c === 'ok' ? 0 : hrOut + 1; }
+      if (hrOut >= 30 && secs - hrNudge > 120) { hrNudge = secs; say(c === 'high' ? 'Heart rate is high. Ease off a little.' : 'Heart rate is low. Row a little harder.'); }
+    } else $('hrSub').textContent = 'no heart rate yet: hold the handle sensors or add a strap';
   }
   const pt = $('pace').closest('.tile'); pt.classList.remove('fast', 'slow', 'pok');
   if (w.running && s.pace && m.pace) {
@@ -695,7 +789,7 @@ async function setResistance(level) {
 }
 // ---- Charts: target stroke-rate bands + your actual stroke rate, with planned resistance in a second chart below.
 // Two charts sharing one time axis (never two y-scales on one chart).
-const CH = { band: '#19c3b2', line: '#ffffff', res: '#f2b33d', grid: '#1d3f4b', ink: '#eaf6f6', mute: '#8fb0b6' };
+const CH = { band: '#19c3b2', line: '#ffffff', res: '#f2b33d', hr: '#ff6b57', grid: '#1d3f4b', ink: '#eaf6f6', mute: '#8fb0b6' };
 function niceStep(total) { return [60, 120, 300, 600, 900, 1200, 1800, 3600].find(s => total / s <= 7) || 3600; }
 function drawChart(box, plan, samples, now, span) {
   const svg = box.querySelector('svg'), W = svg.clientWidth, H = svg.clientHeight;
@@ -712,8 +806,9 @@ function drawChart(box, plan, samples, now, span) {
   if (!isFinite(lo)) { lo = 16; hi = 32; }
   lo = Math.max(0, Math.floor((lo - 2) / 4) * 4); hi = Math.ceil((hi + 2) / 4) * 4;
   const narrow = W < 520, padL = 34, padR = 10, padT = 24, gap = 34, axisH = 20;
-  const resH = steps.length ? Math.max(44, Math.round(H * .22)) : 0;
-  const rateH = H - padT - axisH - (steps.length ? gap + resH : 0);
+  const mx = MX().v, hasHr = samples.some(p => p[3] > 0) || steps.some(s => s.hr);
+  const resH = steps.length ? (hasHr ? Math.max(30, Math.round(H * .12)) : Math.max(44, Math.round(H * .22))) : 0, hrH = hasHr ? Math.max(60, Math.round(H * .22)) : 0;
+  const rateH = H - padT - axisH - (steps.length ? gap + resH : 0) - (hasHr ? gap + hrH : 0);
   const x = t => padL + (Math.max(from, Math.min(t, to)) - from) / (to - from) * (W - padL - padR);
   const yR = v => padT + (hi - v) / (hi - lo) * rateH;
   const top2 = padT + rateH + gap, yS = v => top2 + (16 - v) / 15 * resH;
@@ -739,10 +834,28 @@ function drawChart(box, plan, samples, now, span) {
   // Resistance chart (planned), step line with light fill
   if (steps.length) {
     o += `<text x="${padL}" y="${top2 - 10}" fill="${CH.ink}" font-size="13" font-weight="600">Resistance (1–16)</text>`;
-    [1, 8, 16].forEach(v => { o += `<line x1="${padL}" x2="${W - padR}" y1="${yS(v)}" y2="${yS(v)}" stroke="${CH.grid}"/><text x="${padL - 6}" y="${yS(v) + 4}" fill="${CH.mute}" font-size="11" text-anchor="end">${v}</text>`; });
+    (resH < 44 ? [1, 16] : [1, 8, 16]).forEach(v => { o += `<line x1="${padL}" x2="${W - padR}" y1="${yS(v)}" y2="${yS(v)}" stroke="${CH.grid}"/><text x="${padL - 6}" y="${yS(v) + 4}" fill="${CH.mute}" font-size="11" text-anchor="end">${v}</text>`; });
     let rp = '', t = 0;
     steps.forEach(s => { if (t + s.secs > from && t < to) rp += `${rp ? 'L' : 'M'}${x(t)},${yS(s.res)}L${x(t + s.secs)},${yS(s.res)}`; t += s.secs; });
     o += `<path d="${rp}L${x(to)},${yS(1)}L${x(from)},${yS(1)}Z" fill="${CH.res}" opacity=".15"/><path d="${rp}" fill="none" stroke="${CH.res}" stroke-width="2"/>`;
+  }
+  // Heart rate chart: zone bands (one hue, darker = harder), your heart rate, and targets on heart-rate-led steps
+  if (hasHr) {
+    const top3 = padT + rateH + (steps.length ? gap + resH : 0) + gap, hrS = samples.filter(p => p[3] > 0 && p[0] >= from && p[0] <= to);
+    let hlo = .5 * mx, hhi = mx; hrS.forEach(p => { hlo = Math.min(hlo, p[3]); hhi = Math.max(hhi, p[3]); });
+    hlo = Math.floor((hlo - 2) / 10) * 10;
+    const yH = v => top3 + (hhi - Math.max(hlo, Math.min(hhi, v))) / (hhi - hlo) * hrH, ops = [.05, .09, .13, .18, .24];
+    o += `<text x="${padL}" y="${top3 - 10}" fill="${CH.ink}" font-size="13" font-weight="600">Heart rate (bpm) and zones</text>`;
+    if (steps.some(s => s.hr)) o += `<rect x="${padL + 182}" y="${top3 - 20}" width="14" height="10" rx="2" fill="${CH.band}" opacity=".45"/><text x="${padL + 201}" y="${top3 - 10}" fill="${CH.mute}" font-size="12">Target</text>`;
+    HZ.forEach((z, i) => { const a = Math.max(hlo, z.lo * mx), b = i < 4 ? HZ[i + 1].lo * mx : hhi; if (b <= hlo) return;
+      const y0 = yH(b), y1 = yH(a); o += `<rect x="${padL}" y="${y0}" width="${W - padL - padR}" height="${Math.max(0, y1 - y0)}" fill="${CH.hr}" opacity="${ops[i]}"/>`;
+      if (y1 - y0 >= 11) o += `<text x="${W - padR - 4}" y="${(y0 + y1) / 2 + 4}" fill="${CH.mute}" font-size="10" text-anchor="end">Z${z.n}</text>`; });
+    (hrH / 5 >= 14 ? [.6, .7, .8, .9] : [.6, .8]).forEach(f => { const v = Math.round(f * mx); if (v > hlo) o += `<text x="${padL - 6}" y="${yH(v) + 4}" fill="${CH.mute}" font-size="11" text-anchor="end">${v}</text>`; });
+    let t = 0; steps.forEach(s => { if (s.hr && t + s.secs > from && t < to) { const x0 = x(t) + 1, x1 = x(t + s.secs) - 1;
+      if (x1 > x0) o += `<rect x="${x0}" y="${yH(s.hr[1])}" width="${x1 - x0}" height="${Math.max(2, yH(s.hr[0]) - yH(s.hr[1]))}" rx="3" fill="${CH.band}" opacity=".35"/>`; } t += s.secs; });
+    let hd = '', hp = false;
+    samples.forEach(p => { if (!(p[3] > 0) || p[0] < from || p[0] > to) { hp = false; return; } hd += `${hp ? 'L' : 'M'}${x(p[0]).toFixed(1)},${yH(p[3]).toFixed(1)}`; hp = true; });
+    if (hd) o += `<path d="${hd}" fill="none" stroke="#0e2a35" stroke-width="5" stroke-linejoin="round"/><path d="${hd}" fill="none" stroke="${CH.hr}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   }
   // Time axis
   const bottom = H - axisH, st = niceStep(to - from);
@@ -768,6 +881,8 @@ function tip(box) {
   row(clock(Math.round(t)), '');
   if (best && Math.abs(best[0] - t) < 30) row(best[1] != null ? `${rate(best[1])} spm` : '--', 'you');
   if (s) { row(`${s.spm[0]}–${s.spm[1]} spm`, `target · ${s.name}`); row(`${s.res}`, 'resistance'); }
+  if (best && Math.abs(best[0] - t) < 30 && best[3] > 0) { const z = zoneOf(best[3], MX().v); row(`${best[3]} bpm`, z ? `heart rate · zone ${z}` : 'heart rate'); }
+  if (s && s.hr) row(`${s.hr[0]}–${s.hr[1]} bpm`, 'heart rate target');
   el.hidden = false;
   const px = g.padL + (t - g.from) / (g.to - g.from) * (g.W - g.padL - g.padR);
   el.style.left = `${8 + Math.min(Math.max(px + 10, 0), g.W - el.offsetWidth - 4)}px`;
@@ -823,11 +938,13 @@ function analyse(r) {
   if (steps.length) {
     // Time on target (stroke rate within the step's band, half a stroke of tolerance), work steps only.
     let inT = 0, lowT = 0, highT = 0, n = 0;
+    out.hrLed = steps.some(s => s.hr);
     S.forEach(p => {
-      if (!p[1]) return;
       const st = steps[Math.min(stepAt(plan, p[0]).i, steps.length - 1)];
-      if (!WORK_ZONES.includes(st.zone)) return;
-      n++; if (p[1] < st.spm[0] - .5) lowT++; else if (p[1] > st.spm[1] + .5) highT++; else inT++;
+      if (!WORK_ZONES.includes(st.zone) && !st.hr) return;
+      const [v, lo, hi, tol] = st.hr ? [p[3], st.hr[0], st.hr[1], 2] : [p[1], st.spm[0], st.spm[1], .5];
+      if (!v) return;
+      n++; if (v < lo - tol) lowT++; else if (v > hi + tol) highT++; else inT++;
     });
     if (n >= 6) { out.onTarget = inT / n; out.below = lowT / n; out.above = highT / n; }
     // Power per work step: fade from first to last hard piece.
@@ -882,7 +999,11 @@ function coach(r, log) {
 
   const notes = [], tips = [];
   if (a.completion < .9) notes.push(`You stopped at ${Math.round(a.completion * 100)}% of the planned time.`);
-  if (a.onTarget != null) {
+  if (a.onTarget != null && a.hrLed) {
+    notes.push(`Your heart rate was in the target zone ${Math.round(a.onTarget * 100)}% of the time${a.below > a.above && a.below > .2 ? `, and under it ${Math.round(a.below * 100)}% of the time` : a.above > .2 ? `, and over it ${Math.round(a.above * 100)}% of the time` : ''}.`);
+    if (a.below > .35) tips.push('Your heart rate was often under the target. Row a little harder, or add a notch of resistance.');
+    if (a.above > .35) tips.push("Your heart rate was often over the target. Slow down: zone 2 should feel easy enough to chat. Rowing slower than you'd like at first is normal, and it gets faster for the same heart rate as you get fitter.");
+  } else if (a.onTarget != null) {
     notes.push(`Your stroke rate was on target ${Math.round(a.onTarget * 100)}% of the working time${a.below > a.above && a.below > .2 ? `, and under it ${Math.round(a.below * 100)}% of the time` : a.above > .2 ? `, and over it ${Math.round(a.above * 100)}% of the time` : ''}.`);
     if (a.below > .35) tips.push('You spent a lot of time below the target rate. If the targets feel too quick, move My stroke rates down a step; if they feel fine, think "quicker hands away" to lift the rate.');
     if (a.above > .35) tips.push('Your rate often ran above target. If slower rates feel awkward, move My stroke rates up a step or two so the targets match how you like to row.');
@@ -896,7 +1017,8 @@ function coach(r, log) {
     if (a.drift > 8) { notes.push(`Your heart worked ${Math.round(a.drift)}% harder for the same power in the second half.`); tips.push('That much heart-rate drift usually means the pace was a bit ambitious, or you need water and fuel. Try the next endurance session one notch easier.'); }
     else notes.push(`Your heart rate stayed steady for the same power in the second half${Math.round(a.drift) ? ` (${pct(a.drift)} drift)` : ''}. That's a good sign of endurance.`);
   }
-  if (!a.hasHr) tips.push('No heart rate came through. Hold the handle sensors or tap Add heart strap to get heart rate insights.');
+  if (!a.hasHr && a.hrLed) tips.push('This session steers by heart rate, but none came through. Hold the handle sensors or connect your heart strap next time.');
+  else if (!a.hasHr) tips.push('No heart rate came through. Hold the handle sensors or tap Add heart strap to get heart rate insights.');
   if (prev) {
     if (a.wpb && cmp.wpb.prev) { const d = (a.wpb / cmp.wpb.prev - 1) * 100; notes.push(`Compared with your last ${planType(r)} session, you made ${Math.abs(Math.round(d))}% ${d >= 0 ? 'more' : 'less'} power per heartbeat${d >= 3 ? ', so you\'re getting fitter' : ''}.`); }
     else if (r.avgPace && prev.avgPace) { const d = prev.avgPace - r.avgPace; notes.push(`Your average pace was ${Math.abs(d)} s/500m ${d >= 0 ? 'faster' : 'slower'} than last time.`); }
@@ -914,6 +1036,21 @@ function showCoach(r, fresh) {
   $('coSum').textContent = `${clock(r.secs)} · ${r.dist} m · avg ${pace(r.avgPace)} /500m · avg ${r.avgWatts ?? '--'} W${c.a.avgHr ? ` · avg HR ${Math.round(c.a.avgHr)}` : ''}`;
   const ul = (el, items) => { el.replaceChildren(...items.map(t => { const li = document.createElement('li'); li.textContent = t; return li; })); };
   ul($('coNotes'), c.notes); ul($('coTips'), c.tips);
+  const mx = MX(), zt = zoneTimes(r, mx.v), ztot = zt.reduce((x, y) => x + y, 0);
+  $('coZones').hidden = ztot < 60;
+  if (ztot >= 60) {
+    const top = Math.max(...zt);
+    $('coZoneBars').replaceChildren(...[5, 4, 3, 2, 1, 0].filter(z => z || zt[0]).map(z => { const el = document.createElement('div'); el.className = 'zrow';
+      el.innerHTML = '<div class="zl"><b></b><span></span></div><div class="zb"><i></i></div><div class="zt"></div>';
+      const bpm = z ? zoneBpm(z, mx.v) : null;
+      el.querySelector('b').textContent = z ? `Zone ${z} · ${HZ[z - 1].name}` : 'Below zone 1';
+      el.querySelector('span').textContent = z ? `${bpm[0]}–${bpm[1]} bpm` : `under ${Math.round(HZ[0].lo * mx.v)} bpm`;
+      const bar = el.querySelector('i'); bar.style.width = `${zt[z] / top * 100}%`; bar.style.opacity = String([.35, .45, .6, .72, .86, 1][z]);
+      el.querySelector('.zt').textContent = `${clock(Math.round(zt[z]))} · ${Math.round(zt[z] / ztot * 100)}%`;
+      return el; }));
+    const most = zt.indexOf(top);
+    $('coZoneNote').textContent = `Most of your time was ${most ? `in zone ${most} (${HZ[most - 1].name.toLowerCase()})` : 'below zone 1'}. Zones use a maximum heart rate of ${mx.v} bpm${mx.src === 'set' ? '' : ' (an estimate)'}; change it in More, then Heart rate zones.`;
+  }
   const pbs = newPBs(r, log);
   $('coPB').hidden = !pbs.length;
   ul($('coPBList'), pbs.map(p => `${p.d.label}: ${p.d.fmt(p.v)}${p.was != null ? ` (was ${p.d.fmt(p.was)})` : ''}`));
@@ -1009,6 +1146,161 @@ function addPace(plan, base) {
   plan.paceBase = base; return plan;
 }
 
+// ---- Heart rate zones (percent of maximum heart rate)
+const HRKEY = 'rowerlive.hr';
+const HZ = [
+  { n: 1, name: 'Very easy', lo: .5, feel: 'Very light. Warm-ups, cool-downs and recovery.' },
+  { n: 2, name: 'Easy', lo: .6, feel: 'Comfortable, you can chat. Builds endurance and burns fat.' },
+  { n: 3, name: 'Moderate', lo: .7, feel: 'Breathing harder, short sentences. Improves aerobic fitness.' },
+  { n: 4, name: 'Hard', lo: .8, feel: 'Only a few words at a time. Raises the pace you can hold.' },
+  { n: 5, name: 'Maximum', lo: .9, feel: 'Flat out, only for short bursts. Top-end speed.' },
+];
+function hrSet() { try { return JSON.parse(localStorage.getItem(HRKEY)) || {}; } catch (e) { return {}; } }
+function maxHr() {
+  const s = hrSet();
+  if (s.max) return { v: s.max, src: 'set' };
+  if (s.age) return { v: Math.round(208 - .7 * s.age), src: 'age' };
+  const seen = Math.max(0, ...loadLog().map(r => r.hrMax || 0));
+  return seen >= 160 ? { v: seen, src: 'seen' } : { v: 185, src: 'guess' };
+}
+let mxCache = null;
+const MX = () => mxCache || (mxCache = maxHr());
+const zoneOf = (hr, mx) => HZ.reduce((z, h, i) => hr >= h.lo * mx ? i + 1 : z, 0);
+const zoneBpm = (n, mx) => [Math.round(HZ[n - 1].lo * mx), n < 5 ? Math.round(HZ[n].lo * mx) - 1 : mx];
+function zoneTimes(r, mx) { // seconds in each zone (index 0 = below zone 1)
+  const S = (r.samples || []).filter(p => p[0] != null), t = [0, 0, 0, 0, 0, 0];
+  S.forEach((p, i) => { if (!(p[3] > 0)) return; const dt = i + 1 < S.length ? Math.min(10, S[i + 1][0] - p[0]) : 5; if (dt > 0) t[zoneOf(p[3], mx)] += dt; });
+  return t;
+}
+function renderHrPanel() {
+  const s = hrSet(), mx = MX();
+  $('hrMax').value = s.max || ''; $('hrAge').value = s.age || '';
+  $('hrSrc').textContent = mx.src === 'set' ? `Using your maximum heart rate of ${mx.v} bpm.`
+    : mx.src === 'age' ? `Estimated from your age: about ${mx.v} bpm. If you see a higher number in a flat-out effort, enter that instead.`
+    : mx.src === 'seen' ? `Using the highest heart rate seen in your workouts: ${mx.v} bpm. Enter your age or real maximum for better zones.`
+    : `No maximum set yet, so I'm using ${mx.v} bpm. Enter your age or maximum to make the zones yours.`;
+  $('hrZones').innerHTML = HZ.map(z => { const b = zoneBpm(z.n, mx.v); return `<tr><td><b>Zone ${z.n}</b> · ${esc(z.name)}</td><td>${b[0]}–${b[1]} bpm</td><td style="text-align:left;white-space:normal">${esc(z.feel)}</td></tr>`; }).join('');
+}
+$('bHrZ').addEventListener('click', () => { renderHrPanel(); $('hrPanel').hidden = false; });
+$('pHrSet').addEventListener('click', () => { renderHrPanel(); $('hrPanel').hidden = false; });
+$('bHrClose').addEventListener('click', () => { $('hrPanel').hidden = true; if (!$('planPanel').hidden) renderPreview(); });
+$('hrSave').addEventListener('click', () => {
+  const mxv = Math.round(+$('hrMax').value), age = Math.round(+$('hrAge').value), s = {};
+  if (mxv >= 120 && mxv <= 230) s.max = mxv; else if (age >= 10 && age <= 100) s.age = age;
+  try { localStorage.setItem(HRKEY, JSON.stringify(s)); } catch (e) {}
+  mxCache = null; renderHrPanel(); render();
+  $('hrSrc').textContent = 'Saved. ' + $('hrSrc').textContent;
+});
+
+// ---- Build your own workout, saved to My workouts
+const CUSTKEY = 'rowerlive.custom';
+const loadMine = () => { try { return JSON.parse(localStorage.getItem(CUSTKEY)) || []; } catch (e) { return []; } };
+const saveMine = a => { try { localStorage.setItem(CUSTKEY, JSON.stringify(a)); return true; } catch (e) { return false; } };
+const ZONE_ORDER = ['warm', 'easy', 'steady', 'strong', 'hard', 'max', 'power', 'rest', 'cool'];
+const clampN = (v, a, b) => Math.max(a, Math.min(b, Math.round(+v || 0)));
+const newStep = (z, secs, name) => { const sh = pick.shift || 0; return { zone: z, secs, name, spm: ZONES[z].spm.map(v => Math.max(12, v + sh)), res: ZONES[z].res }; };
+const starter = () => ({ name: 'My workout', steps: [newStep('warm', 300),
+  ...[1, 2, 3, 4].flatMap(k => [newStep('hard', 120, `Hard ${k} of 4`), newStep('rest', 60, `Recover ${k} of 4`)]), newStep('cool', 300)] });
+function customPlan(c) {
+  const mx = MX().v;
+  const steps = (c.steps || []).filter(s => s.secs >= 5).map(s => {
+    const lo = clampN(s.spm[0], 10, 50), hi = Math.max(lo, clampN(s.spm[1], 10, 50));
+    const o = { zone: s.zone, secs: Math.round(s.secs), name: s.name || ZONES[s.zone].label, spm: [lo, hi], res: clampRes(s.res || 1) };
+    if (s.hz) { o.hz = s.hz; o.hr = zoneBpm(s.hz, mx); }
+    return o;
+  });
+  const mins = Math.max(1, Math.round(steps.reduce((a, s) => a + s.secs, 0) / 60)), name = (c.name || '').trim() || 'My workout';
+  return { type: 'custom', custom: true, name, minutes: mins, level: 1, title: `${name} · ${fmtLen(mins)}`, steps };
+}
+const zoneOpts = sel => ZONE_ORDER.map(z => `<option value="${z}"${z === sel ? ' selected' : ''}>${ZONES[z].label}</option>`).join('');
+function renderEditor() {
+  const c = pick.custom;
+  $('cName').value = c.name || '';
+  $('cSteps').innerHTML = c.steps.map((s, i) => `<tr data-i="${i}">
+    <td><select data-f="zone" aria-label="Step ${i + 1}">${zoneOpts(s.zone)}</select>${s.name && s.name !== ZONES[s.zone].label ? `<span class="sname">${esc(s.name)}</span>` : ''}</td>
+    <td><input type="number" inputmode="numeric" data-f="min" min="0" max="180" value="${Math.floor(s.secs / 60)}" aria-label="Minutes"></td>
+    <td><input type="number" inputmode="numeric" data-f="sec" min="0" max="59" step="5" value="${s.secs % 60}" aria-label="Seconds"></td>
+    <td><input type="number" inputmode="numeric" data-f="lo" min="10" max="50" value="${s.spm[0]}" aria-label="Lowest stroke rate"> – <input type="number" inputmode="numeric" data-f="hi" min="10" max="50" value="${s.spm[1]}" aria-label="Highest stroke rate"></td>
+    <td><input type="number" inputmode="numeric" data-f="res" min="1" max="16" value="${s.res}" aria-label="Resistance"></td>
+    <td><select data-f="hz" aria-label="Heart rate zone"><option value="">None</option>${HZ.map(z => `<option value="${z.n}"${+s.hz === z.n ? ' selected' : ''}>Zone ${z.n}</option>`).join('')}</select></td>
+    <td style="white-space:nowrap"><button data-mv="-1" aria-label="Move up"${i ? '' : ' disabled'}>↑</button> <button data-mv="1" aria-label="Move down"${i < c.steps.length - 1 ? '' : ' disabled'}>↓</button> <button data-x aria-label="Remove step">✕</button></td></tr>`).join('')
+    || '<tr><td colspan="7" class="empty">No steps yet. Tap Add a step or Add intervals.</td></tr>';
+  $('cDel').hidden = !(c.id && loadMine().some(x => x.id === c.id));
+  $('cDel').textContent = 'Delete from My workouts'; delete $('cDel').dataset.sure;
+}
+const editRow = e => { const tr = e.target.closest('tr[data-i]'); return tr ? pick.custom.steps[+tr.dataset.i] : null; };
+$('cSteps').addEventListener('input', e => {
+  const s = editRow(e), f = e.target.dataset.f; if (!s || !f) return;
+  const tr = e.target.closest('tr'), val = n => +tr.querySelector(`[data-f="${n}"]`).value || 0;
+  if (f === 'min' || f === 'sec') s.secs = Math.max(0, Math.round(val('min')) * 60 + clampN(val('sec'), 0, 59));
+  else if (f === 'lo' || f === 'hi') s.spm = [val('lo'), val('hi')];
+  else if (f === 'res') s.res = val('res');
+  else return;
+  renderPreview();
+});
+$('cSteps').addEventListener('change', e => {
+  const s = editRow(e), f = e.target.dataset.f; if (!s) return;
+  if (f === 'zone') { const old = ZONES[s.zone].label, z = e.target.value, sh = pick.shift || 0;
+    s.zone = z; s.spm = ZONES[z].spm.map(v => Math.max(12, v + sh)); s.res = ZONES[z].res;
+    if (s.name) s.name = s.name.replace(old, ZONES[z].label);
+    renderEditor(); }
+  else if (f === 'hz') { if (e.target.value) s.hz = +e.target.value; else delete s.hz; }
+  else if (['lo', 'hi', 'res'].includes(f)) { s.spm = [clampN(s.spm[0], 10, 50), Math.max(clampN(s.spm[0], 10, 50), clampN(s.spm[1], 10, 50))]; s.res = clampRes(s.res || 1); renderEditor(); }
+  renderPreview();
+});
+$('cSteps').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const i = +b.closest('tr').dataset.i, st = pick.custom.steps;
+  if (b.dataset.x != null) st.splice(i, 1);
+  else if (b.dataset.mv) { const j = i + +b.dataset.mv; if (j < 0 || j >= st.length) return; [st[i], st[j]] = [st[j], st[i]]; }
+  else return;
+  renderEditor(); renderPreview();
+});
+$('cName').addEventListener('input', e => { pick.custom.name = e.target.value; renderPreview(); });
+$('cAdd').addEventListener('click', () => {
+  const st = pick.custom.steps, at = st.length && st[st.length - 1].zone === 'cool' ? st.length - 1 : st.length;
+  st.splice(at, 0, newStep('steady', 300)); renderEditor(); renderPreview();
+});
+$('rWz').innerHTML = zoneOpts('hard'); $('rRz').innerHTML = zoneOpts('rest');
+$('cRep').addEventListener('click', () => { $('cRepBox').hidden = !$('cRepBox').hidden; });
+$('cRepAdd').addEventListener('click', () => {
+  const n = clampN($('rN').value, 1, 30), wz = $('rWz').value, rz = $('rRz').value, ws = clampN($('rWs').value, 5, 3600), rs = clampN($('rRs').value, 0, 3600);
+  const add = [...Array(n)].flatMap((_, k) => [newStep(wz, ws, `${ZONES[wz].label} ${k + 1} of ${n}`), ...(rs ? [newStep(rz, rs, `${ZONES[rz].label} ${k + 1} of ${n}`)] : [])]);
+  const st = pick.custom.steps, at = st.length && st[st.length - 1].zone === 'cool' ? st.length - 1 : st.length;
+  st.splice(at, 0, ...add); $('cRepBox').hidden = true; renderEditor(); renderPreview();
+});
+$('cSave').addEventListener('click', () => {
+  const c = pick.custom; c.name = (c.name || '').trim() || 'My workout';
+  if (!customPlan(c).steps.length) { $('cNote').textContent = 'Add at least one step first.'; return; }
+  const list = loadMine(), i = c.id ? list.findIndex(x => x.id === c.id) : -1;
+  if (i < 0) c.id = Date.now();
+  const copy = JSON.parse(JSON.stringify(c));
+  if (i >= 0) list[i] = copy; else list.unshift(copy);
+  $('cNote').textContent = saveMine(list) ? `Saved "${c.name}" to My workouts.` : "This browser wouldn't let me save it.";
+  renderPicker();
+});
+$('cNew').addEventListener('click', () => { pick.custom = starter(); $('cNote').textContent = ''; renderPicker(); });
+$('cDel').addEventListener('click', () => {
+  const b = $('cDel'), c = pick.custom;
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; return; }
+  saveMine(loadMine().filter(x => x.id !== c.id)); delete c.id;
+  $('cNote').textContent = `Deleted "${c.name}" from My workouts. It's still here to edit or save again.`; renderPicker();
+});
+function renderMine() {
+  const list = loadMine(), box = $('pMine');
+  $('pMineWrap').hidden = !list.length;
+  box.replaceChildren(...list.map(c => {
+    const plan = customPlan(c), el = document.createElement('div'); el.className = 'recent mine';
+    el.innerHTML = '<b></b><span class="sub"></span><div class="profile"></div><div class="row"><button class="primary" data-mgo>Start</button><button data-medit>Edit</button></div>';
+    el.querySelector('b').textContent = c.name;
+    el.querySelector('.sub').textContent = `${fmtLen(plan.minutes)} · ${plan.steps.length} step${plan.steps.length === 1 ? '' : 's'}${plan.steps.some(s => s.hr) ? ' · heart rate' : ''}`;
+    el.querySelector('.profile').innerHTML = profileHtml(plan);
+    el.querySelector('[data-mgo]').addEventListener('click', () => { if (!plan.steps.length) return; $('planPanel').hidden = true; const p = addPace(customPlan(c), paceBase(loadLog())); countdown(() => startWorkout(p)); });
+    el.querySelector('[data-medit]').addEventListener('click', () => { pick.type = 'custom'; pick.custom = JSON.parse(JSON.stringify(c)); $('cNote').textContent = ''; renderPicker(); $('pCustom').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    return el;
+  }));
+}
+
 // ---- Weekly coach report (Monday to Sunday), built from the log on this iPad.
 const DAY = 864e5;
 const monday = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
@@ -1037,7 +1329,7 @@ function weekCoach(cur, prev) {
       notes.push(Math.abs(d) < 1 ? 'Your power per heartbeat held steady.' : `Your power per heartbeat went ${d > 0 ? 'up' : 'down'} ${Math.abs(Math.round(d))}%${d > 2 ? ', so your fitness is improving' : d < -2 ? '. Tiredness, sleep or heat can do that; watch it next week' : ''}.`); }
     if (cur.score != null) notes.push(`Average coach score: ${Math.round(cur.score)} out of 100.`);
     const types = Object.keys(cur.mix);
-    const hard = ['HIIT', 'Pyramid', 'Power strokes'].filter(t => cur.mix[t]).length, easy = ['Endurance', 'Recovery', 'Tempo'].filter(t => cur.mix[t]).length;
+    const hard = ['HIIT', 'Pyramid', 'Power strokes'].filter(t => cur.mix[t]).length, easy = ['Endurance', 'Recovery', 'Tempo', 'Heart rate zone 2'].filter(t => cur.mix[t]).length;
     if (cur.n < 3) tips.push('Aim for 3 sessions next week. Short ones count.');
     if (hard && !easy) tips.push('All your sessions were intense. Add one longer Endurance session to build your base.');
     if (easy && !hard && cur.n >= 2) tips.push('Add one HIIT or Pyramid session to work your top end.');
