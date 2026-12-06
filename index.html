@@ -249,7 +249,8 @@ table.edit .sname{display:block;font-size:12px;color:var(--mute);margin-top:2px;
 </section>
 <section id="coachPanel" hidden aria-label="Coach report">
   <div id="coDone" hidden class="done"><b>Workout complete</b><span>Nice work. Here's how it went.</span></div>
-  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 id="coTitle" style="font:700 26px/1.1 'Barlow Condensed',sans-serif;margin:0;flex:1"></h2><button class="primary" id="bCoachClose">Close</button></div>
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 id="coTitle" style="font:700 26px/1.1 'Barlow Condensed',sans-serif;margin:0;flex:1"></h2><button id="bStrava">Save for Strava</button><button class="primary" id="bCoachClose">Close</button></div>
+  <div id="coStrava" class="sub" hidden style="white-space:normal;color:var(--teal);margin-top:8px"><span></span> <button id="bStravaOpen" style="min-height:36px;margin-left:6px">Open Strava upload page</button></div>
   <div class="cohead"><div id="coRing"><div><div><div id="coScore">--</div><div class="sub" style="font-size:12px">out of 100</div></div></div></div>
     <div><div id="coGrade"></div><div class="sub" id="coSum" style="white-space:normal"></div></div></div>
   <div class="cocols">
@@ -472,11 +473,12 @@ function renderLog() {
     `<div class="scroll"><table><thead><tr><th>Date</th><th>Workout</th><th>Time</th><th>Distance</th><th>Avg /500m</th><th>Avg spm</th><th>Avg W</th><th>kcal</th><th>Max HR</th><th></th></tr></thead><tbody>` +
     log.map((r, i) => `<tr><td>${esc(when(r.date))}</td><td>${esc(r.name || 'Free row')}</td><td>${esc(clock(r.secs))}</td><td>${esc(r.dist)} m</td><td>${esc(pace(r.avgPace))}</td>
       <td>${esc(r.avgRate ?? '--')}</td><td>${esc(r.avgWatts ?? '--')}</td><td>${esc(r.kcal)}</td><td>${esc(r.hrMax ?? '--')}</td>
-      <td><button data-coach="${i}">Coach</button> <button data-chart="${i}">Chart</button> <button data-del="${i}">Delete</button></td></tr>`).join('') + '</tbody></table></div>';
+      <td><button data-coach="${i}">Coach</button> <button data-strava="${i}">Strava</button> <button data-chart="${i}">Chart</button> <button data-del="${i}">Delete</button></td></tr>`).join('') + '</tbody></table></div>';
 }
 $('logBody').addEventListener('click', e => {
   const c = e.target.dataset?.chart; if (c != null) { openHist(loadLog()[+c]); return; }
   const k = e.target.dataset?.coach; if (k != null) { showCoach(loadLog()[+k]); return; }
+  const sv = e.target.dataset?.strava; if (sv != null) { stravaFile(loadLog()[+sv], t => logNote(t, true)); return; }
   const i = e.target.dataset?.del; if (i == null) return;
   const b = e.target;
   if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again'; return; }
@@ -502,6 +504,45 @@ function backupReminder() {
     ['Remind me in 3 days', () => { try { localStorage.setItem(SNZKEY, String(Date.now() + 3 * 864e5)); } catch (e) {} }],
   ]);
 }
+// Save a file through the share sheet (Save to Files, or a shortcut), else as a download.
+async function shareFile(name, text, type) {
+  try {
+    const file = new File([text], name, { type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return 'shared'; }
+  } catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; }
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); return 'downloaded'; } catch (e) {}
+  return null;
+}
+// ---- Strava: a TCX workout file (time, distance, heart rate, stroke rate, power) to upload at strava.com/upload
+function tcxOf(r) {
+  const iso = t => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z'), S = (r.samples || []).filter(p => p[0] != null);
+  const dAt = p => p[4] != null ? p[4] : r.secs ? Math.round(r.dist * p[0] / r.secs) : 0;
+  const pts = (S.length ? S : [[0, null, null, null, 0], [r.secs, null, null, null, r.dist]]).map(p => {
+    let s = `<Trackpoint><Time>${iso(r.date + p[0] * 1000)}</Time><DistanceMeters>${dAt(p)}</DistanceMeters>`;
+    if (p[3] > 0) s += `<HeartRateBpm><Value>${Math.round(p[3])}</Value></HeartRateBpm>`;
+    if (p[1] > 0) s += `<Cadence>${Math.min(254, Math.round(p[1]))}</Cadence>`;
+    if (p[2] > 0) s += `<Extensions><ns3:TPX><ns3:Watts>${Math.round(p[2])}</ns3:Watts></ns3:TPX></Extensions>`;
+    return s + '</Trackpoint>';
+  }).join('\n');
+  const hrs = S.map(p => p[3]).filter(v => v > 0), avgHr = hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : 0;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2">
+<Activities><Activity Sport="Other"><Id>${iso(r.date)}</Id>
+<Lap StartTime="${iso(r.date)}"><TotalTimeSeconds>${r.secs}</TotalTimeSeconds><DistanceMeters>${r.dist}</DistanceMeters><Calories>${Math.round(r.kcal || 0)}</Calories>${avgHr ? `<AverageHeartRateBpm><Value>${avgHr}</Value></AverageHeartRateBpm>` : ''}${r.hrMax ? `<MaximumHeartRateBpm><Value>${r.hrMax}</Value></MaximumHeartRateBpm>` : ''}<Intensity>Active</Intensity>${r.avgRate ? `<Cadence>${Math.round(r.avgRate)}</Cadence>` : ''}<TriggerMethod>Manual</TriggerMethod>
+<Track>
+${pts}
+</Track></Lap><Notes>${esc(r.name || 'Free row')} (indoor rower, RowerLive)</Notes></Activity></Activities></TrainingCenterDatabase>`;
+}
+async function stravaFile(r, note) {
+  const d = new Date(r.date), p2 = n => String(n).padStart(2, '0');
+  const name = `rowerlive-${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}.tcx`;
+  const how = await shareFile(name, tcxOf(r), 'application/vnd.garmin.tcx+xml');
+  if (how === 'cancelled') return;
+  note(how ? `Strava file ready${how === 'downloaded' ? ` (downloaded as ${name})` : ': choose Save to Files'}. Then on the Strava website tap Upload, choose the file, and set the sport to Rowing.` : "This browser wouldn't let me save the file.");
+}
+let coachRec = null;
+$('bStrava').addEventListener('click', () => { if (coachRec) stravaFile(coachRec, t => { $('coStrava').hidden = false; $('coStrava').firstChild.textContent = t; }); });
+$('bStravaOpen').addEventListener('click', () => { window.open('https://www.strava.com/upload/select', '_blank'); });
 // Backup: a JSON file of every workout, saved through the share sheet (Save to Files / iCloud) or as a download.
 $('bBackup').addEventListener('click', async () => {
   const log = loadLog(), d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -1052,6 +1093,7 @@ function coach(r, log) {
 }
 function showCoach(r, fresh) {
   const log = loadLog(), c = coach(r, log);
+  coachRec = r; $('coStrava').hidden = true;
   $('coDone').hidden = !fresh;
   $('coTitle').textContent = `${r.name || 'Free row'} · ${when(r.date)}`;
   $('coScore').textContent = c.score; $('coGrade').textContent = c.grade;
