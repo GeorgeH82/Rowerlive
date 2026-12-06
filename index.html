@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="rl-build" content="20261206181934">
+<meta name="rl-build" content="20261206183230">
 <title>RowerLive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -200,6 +200,15 @@ table.edit .sname{display:block;font-size:12px;color:var(--mute);margin-top:2px;
 #pHrNote{white-space:normal}#pHrNote button{margin-left:6px;min-height:36px}
 #pbToast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:10;background:linear-gradient(90deg,#6b4a12,#3a2a0e);border:2px solid #ffd27a;color:#fff;border-radius:16px;padding:12px 26px;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,.5);cursor:pointer;max-width:92vw}
 #pbToast[hidden]{display:none}#pbToast b{display:block;font:700 clamp(28px,4vw,40px)/1.1 "Barlow Condensed",sans-serif;color:#ffd27a}#pbToast span{font-size:16px}
+#gRace{grid-column:1/-1;margin-top:6px}#gRace[hidden],#gProfile[hidden]{display:none}
+.lane{position:relative;height:54px;background:#123844;border-radius:14px;margin:0 2px}
+.lane::after{content:'';position:absolute;right:10px;top:4px;bottom:4px;border-right:3px dotted #8fb0b6}
+.boat{position:absolute;top:28px;height:23px;min-width:54px;padding:0 8px;border-radius:12px;transform:translateX(-100%);font:600 12px/24px Inter,sans-serif;text-align:center;white-space:nowrap;transition:left .8s linear}
+.boat.you{background:var(--teal);color:#04262a;z-index:2}.boat.ghost{top:3px;line-height:19px!important;border:2px dashed #ffd27a;color:#ffd27a;line-height:20px;background:rgba(7,26,34,.6)}
+#gNext.ahead{color:#7ef0c8}#gNext.behind{color:#ffb35c}
+#pGoal .chips{margin-bottom:4px}
+.chip:disabled{opacity:.35}
+#coSplits table td,#coSplits table th{padding:6px 8px}
 @media(prefers-reduced-motion:no-preference){.val{transition:color .3s}}
 </style>
 </head>
@@ -242,6 +251,7 @@ table.edit .sname{display:block;font-size:12px;color:var(--mute);margin-top:2px;
   <div id="gTarget"></div>
   <div id="gNext"></div>
   <div class="profile" id="gProfile"></div>
+  <div id="gRace" hidden><div class="lane"><span class="boat ghost" id="gGhost"></span><span class="boat you" id="gYou">You</span></div></div>
 </section>
 <main>
   <section class="tile big"><div class="lab">Pace /500m</div><div class="val" id="pace">--:--</div><div class="sub" id="paceSub"></div></section>
@@ -279,6 +289,7 @@ table.edit .sname{display:block;font-size:12px;color:var(--mute);margin-top:2px;
     <div class="cobox"><h3>Coach's tips</h3><ul id="coTips"></ul></div>
   </div>
   <div class="cobox" id="coZones" hidden style="margin-top:14px"><h3>Time in heart rate zones</h3><div id="coZoneBars"></div><p class="sub" id="coZoneNote" style="white-space:normal;margin:6px 0 0"></p></div>
+  <div class="cobox" id="coSplits" hidden style="margin-top:14px"><h3 id="coSplitsH">Splits</h3><div class="scroll"><table><thead><tr><th>Split</th><th>Time</th><th>Pace /500m</th><th>Stroke rate</th><th>Power</th><th>Heart rate</th></tr></thead><tbody id="coSplitRows"></tbody></table></div></div>
   <div class="pbnew" id="coPB" hidden><h3>New personal bests</h3><ul id="coPBList"></ul></div>
   <div class="cobox" style="margin-top:14px"><h3>Compared with similar workouts</h3>
     <div class="scroll"><table><thead><tr><th>Measure</th><th>Today</th><th>Last time</th><th>Recent average</th><th>vs last time</th></tr></thead><tbody id="coCmp"></tbody></table></div>
@@ -349,12 +360,21 @@ table.edit .sname{display:block;font-size:12px;color:var(--mute);margin-top:2px;
     <div class="chips" style="margin-top:14px"><button class="primary" id="cSave">Save to My workouts</button><button id="cNew">Start a new one</button><button id="cDel" hidden>Delete from My workouts</button></div>
     <p class="sub" id="cNote" style="white-space:normal;color:var(--teal)"></p>
   </div>
+  <div id="pGoal" hidden>
+    <h3>Distance</h3><div class="chips" id="gDist"></div>
+    <h3>or time</h3><div class="chips" id="gTime"></div>
+    <h3>Race a pace boat</h3><div class="chips" id="gRaceOpt"></div>
+    <div class="slide" id="gPaceWrap" hidden><input type="range" id="gPace" min="95" max="200" step="1" aria-label="Pace boat speed per 500 metres"><span class="ends"><span>Faster</span><span>Slower</span></span></div>
+  </div>
   <div id="pTitle"></div>
+  <p class="sub" id="pGoalNote" hidden style="white-space:normal"></p>
+  <div id="pPlanInfo">
   <div class="profile" id="pProfile"></div>
   <div class="scroll"><table><thead id="pHead"></thead><tbody id="pSteps"></tbody></table></div>
   <p class="sub" id="pHrNote" hidden><span></span><button id="pHrSet">Set my heart rate zones</button></p>
   <p class="sub" id="pPaceNote" style="white-space:normal"></p>
   <p class="sub" style="white-space:normal">Resistance is on your rower's 1 to 16 scale. Turn the knob when the screen asks; the app tells you at each step.</p>
+  </div>
   <div class="planbar"><button class="go" id="bPlanGo">Start this workout</button></div>
 </section>
 <section id="logPanel" hidden aria-label="Workout log">
@@ -432,7 +452,7 @@ function summary() {
     avgPace: w.dist > 0 ? Math.round(secs / (w.dist / 500)) : null,
     avgRate: secs > 0 && w.strokes ? Math.round(w.strokes / (secs / 60) * 10) / 10 : null,
     avgWatts: w.wattN ? Math.round(w.wattSum / w.wattN) : null, hrMax: w.hrMax || null,
-    name: w.plan ? w.plan.title : 'Free row', machine: rowerDev?.name || (demoTimer ? 'Demo' : '') };
+    name: w.plan ? w.plan.title : w.goal ? w.goal.title : 'Free row', machine: rowerDev?.name || (demoTimer ? 'Demo' : '') };
 }
 function accumulate() {
   if (!w) return;
@@ -471,9 +491,9 @@ function offerResume() {
     ['Discard', () => { clearCurrent(); }],
   ]);
 }
-function startWorkout(plan) {
+function startWorkout(plan, extra) {
   w = { startedAt: Date.now(), endedAt: null, running: true, dist: 0, strokes: 0, kcal: 0, wattSum: 0, wattN: 0, hrMax: 0,
-        plan: plan && plan.steps ? plan : null, last: { dist: m.dist, strokes: m.strokes, kcal: m.kcal } };
+        plan: plan && plan.steps ? plan : null, goal: extra?.goal || null, ghost: extra?.ghost || null, last: { dist: m.dist, strokes: m.strokes, kcal: m.kcal } };
   lastStep = -1; pbStart(); hrOut = 0; hrNudge = -999; hrLastS = -1; beep(0);
   showMsg(''); keepAwake();
   if (w.plan && w.plan.steps.some(s => s.hr) && !(strapHr ?? m.hr)) hrWarn = true, showMsg('This workout follows your heart rate. Hold the handle sensors, or tap More, then Add heart strap.');
@@ -485,6 +505,7 @@ function stopWorkout() {
   if (s.secs < 10 && s.dist === 0) { showMsg('Workout too short to save.'); render(); return; }
   const smp = w.samples || [];
   s.samples = smp.filter((p, i) => p[0] % 5 === 0 || i === smp.length - 1);
+  if (w.goal) s.goal = { kind: w.goal.kind, v: w.goal.v, title: w.goal.title };
   s.plan = w.plan ? { title: w.plan.title, type: w.plan.custom ? w.plan.name : TYPES.find(t => t.id === w.plan.type)?.name, custom: w.plan.custom || undefined, minutes: w.plan.minutes, level: w.plan.level, steps: w.plan.steps } : null;
   mxCache = null;
   const log = loadLog(); log.unshift(s);
@@ -636,6 +657,7 @@ const ZONES = {
   power:  { label: 'Power strokes', spm: [16, 20], res: 13, h: .8,  col: '#c77dff' },
 };
 const TYPES = [
+  { id: 'goal', name: 'Distance or time', blurb: 'Row a set distance or time, like 2k or 30 minutes, and race a pace boat.' },
   { id: 'hiit', name: 'HIIT', blurb: 'Short all-out bursts with rest in between. Most burn in the least time.' },
   { id: 'endurance', name: 'Endurance', blurb: 'Long, steady rowing you can hold. Builds your engine.' },
   { id: 'pyramid', name: 'Pyramid', blurb: 'Hard pieces that get longer, then shorter, with recovery between.' },
@@ -717,6 +739,7 @@ function profileHtml(plan, nowIdx) {
 const shiftText = v => v === 0 ? 'standard' : `${v > 0 ? '+' : ''}${v} spm ${v > 0 ? 'faster' : 'slower'}`;
 // Settings of a saved workout, so it can be picked again (older entries: read them from the title).
 function planOf(r) {
+  if (r.goal) return { type: 'goal', goal: { kind: r.goal.kind, v: r.goal.v } };
   if (!r.plan) return null;
   if (r.plan.custom) { const c = { name: r.plan.type || 'My workout', steps: r.plan.steps.map(({ pace, hr, ...s }) => ({ ...s })) };
     const saved = loadMine().find(x => x.name === c.name); if (saved) c.id = saved.id; return { type: 'custom', custom: c }; }
@@ -754,8 +777,8 @@ function curPlan() {
 function renderPicker() {
   renderRecent(); renderMine();
   pick.shift = pick.shift || 0;
-  const cu = pick.type === 'custom';
-  $('pStd').hidden = cu; $('pCustom').hidden = !cu;
+  const cu = pick.type === 'custom', go = pick.type === 'goal';
+  $('pStd').hidden = cu || go; $('pCustom').hidden = !cu; $('pGoal').hidden = !go; $('pPlanInfo').hidden = go; $('pGoalNote').hidden = !go;
   $('pMin').value = pick.minutes; $('pMinVal').textContent = fmtLen(pick.minutes);
   $('pShift').value = pick.shift; $('pShiftVal').textContent = shiftText(pick.shift);
   $('pTypes').innerHTML = TYPES.map(t => `<button class="card${t.id === pick.type ? ' sel' : ''}${t.id === 'custom' ? ' new' : ''}" data-type="${t.id}"><b>${esc(t.name)}</b><span>${esc(t.blurb)}</span></button>`).join('');
@@ -764,6 +787,7 @@ function renderPicker() {
   renderPreview();
 }
 function renderPreview() {
+  if (pick.type === 'goal') { renderGoal(); return; }
   const plan = curPlan(), hasHr = plan.steps.some(s => s.hr);
   $('pTitle').textContent = plan.title;
   $('pPaceNote').textContent = plan.paceBase ? `Pace targets come from your recent rows (your typical pace is ${pace(plan.paceBase)} /500m) and update as you get fitter.` : 'Pace targets appear after two workouts of 10 minutes or more.';
@@ -791,6 +815,7 @@ $('pShift').addEventListener('input', e => { pick.shift = +e.target.value; rende
 $('bPlanClose').addEventListener('click', () => { $('planPanel').hidden = true; });
 $('bPlanGo').addEventListener('click', () => {
   $('planPanel').hidden = true;
+  if (pick.type === 'goal') { const g = goalOf(pick.goal), gh = ghostFor(g, pick.race, loadLog()); countdown(() => startWorkout(null, { goal: g, ghost: gh })); return; }
   const plan = curPlan(); if (!plan.steps.length) return;
   countdown(() => startWorkout(plan));
 });
@@ -822,7 +847,9 @@ let hrOut = 0, hrNudge = -999, hrLastS = -1, hrWarn = false;
 function guide(secs) {
   const plan = w && w.plan, g = $('guide');
   $('hr').closest('.tile').classList.remove('low', 'high', 'ok');
-  document.body.classList.toggle('guided', !!plan);
+  document.body.classList.toggle('guided', !!plan || !!(w && w.goal));
+  $('gRace').hidden = true; $('gProfile').hidden = false; $('gNext').className = '';
+  if (w && w.goal) { g.hidden = false; guideGoal(secs); return; }
   if (!plan) { g.hidden = true; return; }
   g.hidden = false;
   const { i, left } = stepAt(plan, secs);
@@ -1020,7 +1047,7 @@ $('bHistClose').addEventListener('click', () => { $('histPanel').hidden = true; 
 const WORK_ZONES = ['strong', 'hard', 'max', 'power', 'steady'];
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const pct = v => Math.round(v) === 0 ? 'no change' : `${v > 0 ? '+' : ''}${Math.round(v)}%`;
-const planType = r => r.plan ? (r.plan.type || (r.plan.title || '').split(' · ')[0]) : 'Free row';
+const planType = r => r.plan ? (r.plan.type || (r.plan.title || '').split(' · ')[0]) : r.goal ? r.goal.title : 'Free row';
 function analyse(r) {
   const S = (r.samples || []).filter(p => p[0] != null);
   const steps = r.plan ? r.plan.steps : [];
@@ -1147,6 +1174,10 @@ function showCoach(r, fresh) {
     const most = zt.indexOf(top);
     $('coZoneNote').textContent = `Most of your time was ${most ? `in zone ${most} (${HZ[most - 1].name.toLowerCase()})` : 'below zone 1'}. Zones use a maximum heart rate of ${mx.v} bpm${mx.src === 'set' ? '' : ' (an estimate)'}; change it in More, then Heart rate zones.`;
   }
+  const sp = splitsOf(r);
+  $('coSplits').hidden = !sp;
+  if (sp) { $('coSplitsH').textContent = `${sp.len.toLocaleString()} m splits`;
+    $('coSplitRows').innerHTML = sp.rows.map(x => `<tr${x.best ? ' class="bestsplit"' : ''}><td>${x.k}${x.part ? ' (part)' : ''}</td><td>${clock(Math.round(x.t))}</td><td>${pace(Math.round(x.pace))}${x.best ? ' ★' : ''}</td><td>${x.spm ?? '--'}</td><td>${x.w != null ? x.w + ' W' : '--'}</td><td>${x.hr ?? '--'}</td></tr>`).join(''); }
   const pbs = newPBs(r, log);
   $('coPB').hidden = !pbs.length;
   ul($('coPBList'), pbs.map(p => `${p.d.label}: ${p.d.fmt(p.v)}${p.was != null ? ` (was ${p.d.fmt(p.was)})` : ''}`));
@@ -1568,6 +1599,90 @@ $('hsMode').addEventListener('click', e => { const b = e.target.closest('button'
 $('histBody').addEventListener('click', e => { const b = e.target.closest('.hb'); if (!b) return; histSel = +b.dataset.i; renderHistory(); });
 $('bHistory').addEventListener('click', () => { histSel = null; renderHistory(); $('historyPanel').hidden = false; });
 $('bHistoryClose').addEventListener('click', () => { $('historyPanel').hidden = true; });
+
+// ---- Distance or time goals, with a pace boat to race
+const GOAL_D = [[500, '500 m'], [1000, '1k'], [2000, '2k'], [5000, '5k'], [6000, '6k'], [10000, '10k'], [21097, 'Half marathon']];
+const GOAL_T = [[600, '10 min'], [1200, '20 min'], [1800, '30 min'], [3600, '60 min']];
+const goalOf = g => ({ kind: g.kind, v: g.v, title: g.kind === 'dist' ? `${g.v.toLocaleString()} m` : `${fmtLen(g.v / 60)} row` });
+function goalBest(g, log) {
+  let best = null, src = null;
+  log.forEach(r => { const S = r.samples || [];
+    if (g.kind === 'dist') { if (r.dist < g.v) return; let t = bestTimeFor(S, g.v); if (!t && Math.abs(r.dist - g.v) <= g.v * .02) t = r.secs; if (t && (best == null || t < best)) { best = t; src = r; } }
+    else { if (r.secs < g.v - 10) return; let d = bestDistIn(S, g.v); if (!d && Math.abs(r.secs - g.v) <= 30) d = r.dist; if (d && (best == null || d > best)) { best = d; src = r; } } });
+  return best == null ? null : { v: Math.round(best), r: src };
+}
+const goalLast = (g, log) => log.find(r => r.goal && r.goal.kind === g.kind && r.goal.v === g.v && (r.samples || []).filter(p => p[4] != null).length > 3) || null;
+function ghostFor(g, race, log) {
+  if (race === 'best') { const b = goalBest(g, log); if (b) return { label: 'Best', spm: g.kind === 'dist' ? b.v / g.v : g.v / b.v, ref: b.v }; }
+  if (race === 'last') { const r = goalLast(g, log); if (r) return { label: 'Last', pts: r.samples.filter(p => p[4] != null).map(p => [p[0], p[4]]), ref: g.kind === 'dist' ? r.secs : r.dist }; }
+  if (race === 'pace') return { label: pace(pick.racePace || 120), spm: (pick.racePace || 120) / 500 };
+  return null;
+}
+function ghostDist(gh, t) { // metres the pace boat has rowed after t seconds
+  if (gh.spm) return t / gh.spm;
+  const P = gh.pts; if (!P.length) return 0;
+  if (t <= P[0][0]) return P[0][1] * t / Math.max(1, P[0][0]);
+  for (let i = 1; i < P.length; i++) if (t <= P[i][0]) { const a = P[i - 1], b = P[i]; return a[1] + (b[1] - a[1]) * (t - a[0]) / Math.max(1, b[0] - a[0]); }
+  const a = P[P.length - 1], v = a[0] > 0 ? a[1] / a[0] : 0; return a[1] + v * (t - a[0]);
+}
+function renderGoal() {
+  pick.goal ||= { kind: 'dist', v: 2000 }; pick.race ||= 'best'; pick.racePace ||= 120;
+  const log = loadLog(), g = goalOf(pick.goal), best = goalBest(g, log), last = goalLast(g, log);
+  if ((pick.race === 'best' && !best) || (pick.race === 'last' && !last)) pick.race = best ? 'best' : 'none';
+  $('gDist').innerHTML = GOAL_D.map(([v, l]) => `<button class="chip${pick.goal.kind === 'dist' && pick.goal.v === v ? ' sel' : ''}" data-gk="dist" data-gv="${v}">${l}</button>`).join('');
+  $('gTime').innerHTML = GOAL_T.map(([v, l]) => `<button class="chip${pick.goal.kind === 'time' && pick.goal.v === v ? ' sel' : ''}" data-gk="time" data-gv="${v}">${l}</button>`).join('');
+  const fmtB = v => g.kind === 'dist' ? clock(v) : `${v.toLocaleString()} m`;
+  const opts = [['none', 'No boat'], ['best', best ? `My best (${fmtB(best.v)})` : 'My best', !best], ['last', last ? `My last one (${fmtB(g.kind === 'dist' ? last.secs : last.dist)})` : 'My last one', !last], ['pace', 'Set a pace']];
+  $('gRaceOpt').innerHTML = opts.map(([k, l, dis]) => `<button class="chip${pick.race === k ? ' sel' : ''}" data-race="${k}"${dis ? ' disabled' : ''}>${esc(l)}</button>`).join('');
+  $('gPaceWrap').hidden = pick.race !== 'pace'; $('gPace').value = pick.racePace;
+  $('pTitle').textContent = `${g.title}${pick.race === 'none' ? '' : ` · race ${pick.race === 'best' ? 'your best' : pick.race === 'last' ? 'your last one' : `a ${pace(pick.racePace)} /500m boat`}`}`;
+  $('pGoalNote').textContent = `${g.kind === 'dist' ? 'The screen counts the metres down and shows your projected finish time.' : 'The screen counts the time down and shows the distance you\'re heading for.'} ${pick.race === 'none' ? '' : 'A dashed boat rows alongside you so you can see if you\'re ahead or behind.'} It stops by itself at the finish and shows your splits.${!best ? ' Once you\'ve done this one, you can race your best next time.' : ''} Set the resistance you like on the knob.`;
+  $('bPlanGo').disabled = false;
+  try { localStorage.setItem(PREFKEY, JSON.stringify(pick)); } catch (e) {}
+}
+$('pGoal').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.gk) pick.goal = { kind: b.dataset.gk, v: +b.dataset.gv }; else if (b.dataset.race) pick.race = b.dataset.race; else return; renderGoal(); });
+$('gPace').addEventListener('input', e => { pick.racePace = +e.target.value; renderGoal(); $('gRaceOpt').querySelector('[data-race="pace"]').textContent = `Set a pace (${pace(pick.racePace)})`; });
+function guideGoal(secs) {
+  const g = w.goal, gh = w.ghost, done = g.kind === 'dist' ? w.dist >= g.v : secs >= g.v;
+  if (w.running && done) { beep(3); say('Finished. Well done.'); stopWorkout(); return; }
+  const left = g.kind === 'dist' ? Math.max(0, g.v - w.dist) : Math.max(0, g.v - secs);
+  $('gTitle').textContent = `${g.title}${gh ? ` · racing ${gh.label === 'Best' ? 'your best' : gh.label === 'Last' ? 'your last one' : `a ${gh.label} boat`}` : ''}`;
+  $('gName').textContent = g.kind === 'dist' ? `${left.toLocaleString()} m to go` : `${Math.round(w.dist).toLocaleString()} m rowed`;
+  $('gName').style.color = 'var(--teal)';
+  $('gLeft').textContent = !w.running ? 'Done' : w.pausedAt ? 'Paused' : g.kind === 'dist' ? clock(secs) : clock(left);
+  const avg = w.dist > 20 ? secs / (w.dist / 500) : null;
+  $('gTarget').textContent = g.kind === 'dist'
+    ? (w.dist > 50 && secs > 15 ? `Projected finish ${clock(Math.round(secs * g.v / w.dist))} · avg ${pace(Math.round(avg))} /500m` : 'Projected finish appears once you get going')
+    : (secs > 15 && w.dist > 50 ? `Heading for ${Math.round(w.dist * g.v / secs).toLocaleString()} m · avg ${pace(Math.round(avg))} /500m` : 'Projected distance appears once you get going');
+  $('gProfile').hidden = true;
+  if (gh) {
+    const gd = ghostDist(gh, secs), gap = Math.round(w.dist - gd);
+    $('gNext').textContent = Math.abs(gap) < 2 ? `Level with the ${gh.label === 'Best' ? 'best' : gh.label === 'Last' ? 'last-time' : 'pace'} boat` : `${Math.abs(gap)} m ${gap > 0 ? 'ahead of' : 'behind'} the ${gh.label === 'Best' ? 'best' : gh.label === 'Last' ? 'last-time' : 'pace'} boat`;
+    $('gNext').className = gap >= 2 ? 'ahead' : gap <= -2 ? 'behind' : '';
+    const span = g.kind === 'dist' ? g.v : Math.max(ghostDist(gh, g.v), w.dist * g.v / Math.max(1, secs), 1);
+    const at = d => `calc(${Math.max(0, Math.min(1, d / span)) * 100}% * .94 + 56px * ${1 - Math.max(0, Math.min(1, d / span))})`;
+    $('gRace').hidden = false; $('gYou').style.left = at(w.dist); $('gGhost').style.left = at(gd); $('gGhost').textContent = gh.label;
+  } else $('gNext').textContent = g.kind === 'dist' ? `${Math.round(w.dist).toLocaleString()} of ${g.v.toLocaleString()} m` : `${clock(secs)} of ${clock(g.v)}`;
+}
+// Splits (500 m, or 1,000 m / 2,000 m for long rows) from the saved samples
+function splitsOf(r) {
+  const S = (r.samples || []).filter(p => p[4] != null); if (S.length < 4 || r.dist < 1000) return null;
+  const len = r.dist <= 15000 ? 500 : r.dist <= 30000 ? 1000 : 2000;
+  const tAt = d => { for (let i = 1; i < S.length; i++) if (S[i][4] >= d) { const a = S[i - 1], b = S[i]; return a[0] + (b[0] - a[0]) * (d - a[4]) / Math.max(1, b[4] - a[4]); } return null; };
+  const rows = []; let t0 = S[0][0], d0 = S[0][4];
+  for (let k = 1; d0 + len <= S[S.length - 1][4] + .5; k++) {
+    const t1 = tAt(d0 + len); if (t1 == null) break;
+    const seg = S.filter(p => p[0] > t0 && p[0] <= t1), av = i => { const v = seg.map(p => p[i]).filter(x => x > 0); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+    rows.push({ k, t: t1 - t0, pace: (t1 - t0) * 500 / len, spm: av(1), w: av(2), hr: av(3) }); t0 = t1; d0 += len;
+  }
+  const last = S[S.length - 1], restD = last[4] - d0;
+  if (restD >= 50) { const seg = S.filter(p => p[0] > t0), av = i => { const v = seg.map(p => p[i]).filter(x => x > 0); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+    rows.push({ k: rows.length + 1, part: true, t: last[0] - t0, pace: (last[0] - t0) * 500 / restD, spm: av(1), w: av(2), hr: av(3) }); }
+  if (rows.length < 2) return null;
+  const full = rows.filter(x => !x.part); if (full.length) full.reduce((a, b) => b.pace < a.pace ? b : a).best = true;
+  return { len, rows };
+}
 
 function pills() {
   const r = $('pRower'), h = $('pHr');
