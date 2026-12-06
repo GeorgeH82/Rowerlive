@@ -84,6 +84,19 @@ button.go.on{background:var(--coral);border-color:var(--coral);color:#2a0a05}
 #histPanel{position:fixed;inset:0;background:var(--bg);z-index:6;display:flex;flex-direction:column;gap:10px;padding:16px max(3vw,16px)}
 #histPanel[hidden]{display:none}
 @media(max-width:600px){.strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#coachPanel{position:fixed;inset:0;background:var(--bg);z-index:7;overflow:auto;padding:16px max(3vw,16px) 28px}
+#coachPanel[hidden]{display:none}
+.cohead{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center;margin:14px 0 8px}
+#coRing{--p:0;width:132px;height:132px;border-radius:50%;background:conic-gradient(var(--teal) calc(var(--p)*1%),#1d3f4b 0);display:grid;place-items:center}
+#coRing>div{width:104px;height:104px;border-radius:50%;background:var(--bg);display:grid;place-items:center;text-align:center}
+#coScore{font:700 46px/1 "Barlow Condensed",sans-serif}
+#coGrade{font:700 30px/1.05 "Barlow Condensed",sans-serif}
+.cocols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.cobox{background:var(--panel);border-radius:16px;padding:12px 18px}
+.cobox h3{font-size:13px;color:var(--teal);margin:4px 0 6px}
+.cobox ul{margin:0;padding-left:18px}.cobox li{margin:6px 0}
+td.up{color:#7ef0c8}td.down{color:#ffb35c}
+@media(max-width:700px){.cocols{grid-template-columns:minmax(0,1fr)}}
 #logPanel{position:fixed;inset:0;background:var(--bg);z-index:5;display:flex;flex-direction:column;padding:16px max(3vw,16px);overflow:auto}
 #logPanel[hidden]{display:none}
 #logPanel .top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px}
@@ -154,6 +167,19 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
   <div class="sub" id="histSum" style="white-space:normal"></div>
   <p class="sub" id="histNo" hidden style="white-space:normal">This workout was saved before charts were added, so there's no stroke rate trace for it.</p>
   <div class="chartbox" id="histChart"><svg role="img" aria-label="Stroke rate against target, and resistance, for this workout"></svg><div class="tip" hidden></div></div>
+</section>
+<section id="coachPanel" hidden aria-label="Coach report">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 id="coTitle" style="font:700 26px/1.1 'Barlow Condensed',sans-serif;margin:0;flex:1"></h2><button class="primary" id="bCoachClose">Close</button></div>
+  <div class="cohead"><div id="coRing"><div><div><div id="coScore">--</div><div class="sub" style="font-size:12px">out of 100</div></div></div></div>
+    <div><div id="coGrade"></div><div class="sub" id="coSum" style="white-space:normal"></div></div></div>
+  <div class="cocols">
+    <div class="cobox"><h3>How it went</h3><ul id="coNotes"></ul></div>
+    <div class="cobox"><h3>Coach's tips</h3><ul id="coTips"></ul></div>
+  </div>
+  <div class="cobox" style="margin-top:14px"><h3>Compared with similar workouts</h3>
+    <div class="scroll"><table><thead><tr><th>Measure</th><th>Today</th><th>Last time</th><th>Recent average</th><th>vs last time</th></tr></thead><tbody id="coCmp"></tbody></table></div>
+    <p class="sub" id="coCmpNote" style="white-space:normal"></p></div>
+  <p class="sub" style="white-space:normal">Score: time on target stroke rate, finishing the plan, holding power, heart rate drift, and power per heartbeat compared with your recent similar workouts.</p>
 </section>
 <section id="planPanel" hidden aria-label="Choose a workout">
   <div class="top" style="display:flex;gap:12px;align-items:center"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Choose a workout</h2><button id="bPlanClose">Close</button></div>
@@ -258,9 +284,10 @@ function stopWorkout() {
   if (s.secs < 10 && s.dist === 0) { showMsg('Workout too short to save.'); render(); return; }
   const smp = w.samples || [];
   s.samples = smp.filter((p, i) => p[0] % 5 === 0 || i === smp.length - 1);
-  s.plan = w.plan ? { title: w.plan.title, steps: w.plan.steps } : null;
+  s.plan = w.plan ? { title: w.plan.title, type: TYPES.find(t => t.id === w.plan.type)?.name, minutes: w.plan.minutes, level: w.plan.level, steps: w.plan.steps } : null;
   const log = loadLog(); log.unshift(s);
   const ok = saveLog(log);
+  if (ok) setTimeout(() => showCoach(s), 600);
   showMsg(ok ? `Saved: ${s.dist} m in ${clock(s.secs)}${s.avgPace ? `, avg ${pace(s.avgPace)} /500m` : ''}. Tap Log to see all workouts.`
              : 'Workout finished, but this browser would not let me save it.', ok);
   render();
@@ -274,10 +301,11 @@ function renderLog() {
     `<div class="scroll"><table><thead><tr><th>Date</th><th>Workout</th><th>Time</th><th>Distance</th><th>Avg /500m</th><th>Avg spm</th><th>Avg W</th><th>kcal</th><th>Max HR</th><th></th></tr></thead><tbody>` +
     log.map((r, i) => `<tr><td>${esc(when(r.date))}</td><td>${esc(r.name || 'Free row')}</td><td>${esc(clock(r.secs))}</td><td>${esc(r.dist)} m</td><td>${esc(pace(r.avgPace))}</td>
       <td>${esc(r.avgRate ?? '--')}</td><td>${esc(r.avgWatts ?? '--')}</td><td>${esc(r.kcal)}</td><td>${esc(r.hrMax ?? '--')}</td>
-      <td><button data-chart="${i}">Chart</button> <button data-del="${i}">Delete</button></td></tr>`).join('') + '</tbody></table></div>';
+      <td><button data-coach="${i}">Coach</button> <button data-chart="${i}">Chart</button> <button data-del="${i}">Delete</button></td></tr>`).join('') + '</tbody></table></div>';
 }
 $('logBody').addEventListener('click', e => {
   const c = e.target.dataset?.chart; if (c != null) { openHist(loadLog()[+c]); return; }
+  const k = e.target.dataset?.coach; if (k != null) { showCoach(loadLog()[+k]); return; }
   const i = e.target.dataset?.del; if (i == null) return;
   const b = e.target;
   if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again'; return; }
@@ -588,6 +616,129 @@ function openHist(r) {
   requestAnimationFrame(histRedraw);
 }
 $('bHistClose').addEventListener('click', () => { $('histPanel').hidden = true; shown = null; });
+// ---- Coach: rule-based report at the end of a workout, compared with past similar workouts.
+const WORK_ZONES = ['strong', 'hard', 'max', 'power', 'steady'];
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const pct = v => Math.round(v) === 0 ? 'no change' : `${v > 0 ? '+' : ''}${Math.round(v)}%`;
+const planType = r => r.plan ? (r.plan.type || (r.plan.title || '').split(' · ')[0]) : 'Free row';
+function analyse(r) {
+  const S = (r.samples || []).filter(p => p[0] != null);
+  const steps = r.plan ? r.plan.steps : [];
+  const plan = { steps };
+  const out = { hasHr: false };
+  const W = S.map(p => p[2]).filter(v => v > 0), HR = S.map(p => p[3]).filter(v => v > 0);
+  out.avgW = mean(W); out.avgHr = mean(HR); out.hasHr = HR.length > 5;
+  out.wpb = out.avgW && out.avgHr ? out.avgW / out.avgHr : null;
+  if (steps.length) {
+    // Time on target (stroke rate within the step's band, half a stroke of tolerance), work steps only.
+    let inT = 0, lowT = 0, highT = 0, n = 0;
+    S.forEach(p => {
+      if (!p[1]) return;
+      const st = steps[Math.min(stepAt(plan, p[0]).i, steps.length - 1)];
+      if (!WORK_ZONES.includes(st.zone)) return;
+      n++; if (p[1] < st.spm[0] - .5) lowT++; else if (p[1] > st.spm[1] + .5) highT++; else inT++;
+    });
+    if (n >= 6) { out.onTarget = inT / n; out.below = lowT / n; out.above = highT / n; }
+    // Power per work step: fade from first to last hard piece.
+    let t = 0; const pieces = [], recov = [];
+    steps.forEach(st => {
+      const seg = S.filter(p => p[0] >= t && p[0] < t + st.secs);
+      if (['hard', 'max', 'power', 'strong'].includes(st.zone)) { const a = mean(seg.map(p => p[2]).filter(v => v > 0)); if (a) pieces.push(a); }
+      if (st.zone === 'rest' && seg.length >= 3) { const h = seg.map(p => p[3]).filter(v => v > 0); if (h.length >= 3) recov.push(Math.max(...h.slice(0, 3)) - h[h.length - 1]); }
+      t += st.secs;
+    });
+    if (pieces.length >= 2) out.fade = (pieces[pieces.length - 1] / pieces[0] - 1) * 100;
+    if (recov.length) out.recovery = mean(recov);
+    out.completion = Math.min(1, r.secs / steps.reduce((a, s) => a + s.secs, 0));
+    // Heart-rate drift: power per beat in the 2nd half of the main set vs the 1st.
+    const wu = steps[0].secs, cd = steps[steps.length - 1].secs, end = Math.min(r.secs, t - cd), mid = (wu + end) / 2;
+    if (out.hasHr && end - wu >= 15 * 60) {
+      const part = (a, b) => { const seg = S.filter(p => p[0] >= a && p[0] < b && p[2] > 0 && p[3] > 0); return seg.length > 10 ? mean(seg.map(p => p[2])) / mean(seg.map(p => p[3])) : null; };
+      const a = part(wu, mid), b = part(mid, end);
+      if (a && b) out.drift = (a / b - 1) * 100; // positive = needed more heart beats for the same power later on
+    }
+  } else out.completion = 1;
+  return out;
+}
+function similarTo(r, log) {
+  const type = planType(r), secs = r.secs;
+  return log.filter(x => x !== r && x.date < r.date && planType(x) === type && Math.abs(x.secs - secs) <= secs * .3);
+}
+function coach(r, log) {
+  const a = analyse(r), sim = similarTo(r, log);
+  const prev = sim[0] || null;
+  const pa = sim.slice(0, 5).map(x => ({ x, a: analyse(x) }));
+  const avgOf = f => mean(pa.map(f).filter(v => v != null && isFinite(v)));
+  const cmp = {
+    pace: { you: r.avgPace, prev: prev?.avgPace, avg: avgOf(p => p.x.avgPace), better: 'lower', fmt: v => pace(Math.round(v)) },
+    watts: { you: r.avgWatts, prev: prev?.avgWatts, avg: avgOf(p => p.x.avgWatts), better: 'higher', fmt: v => `${Math.round(v)} W` },
+    dist: { you: r.dist / (r.secs / 60), prev: prev ? prev.dist / (prev.secs / 60) : null, avg: avgOf(p => p.x.dist / (p.x.secs / 60)), better: 'higher', fmt: v => `${Math.round(v)} m/min` },
+    wpb: { you: a.wpb, prev: prev ? analyse(prev).wpb : null, avg: avgOf(p => p.a.wpb), better: 'higher', fmt: v => `${v.toFixed(2)} W/bpm` },
+    hr: { you: a.avgHr, prev: prev ? analyse(prev).avgHr : null, avg: avgOf(p => p.a.avgHr), better: 'lower', fmt: v => `${Math.round(v)} bpm` },
+  };
+  // Score: weighted parts that exist, rescaled to 100.
+  const parts = [];
+  if (a.onTarget != null) parts.push([35, a.onTarget]);
+  parts.push([20, a.completion]);
+  if (a.fade != null) parts.push([15, Math.max(0, Math.min(1, 1 + a.fade / 25))]);
+  if (a.drift != null) parts.push([10, Math.max(0, Math.min(1, 1 - Math.max(0, a.drift - 3) / 12))]);
+  const ref = cmp.wpb.avg ?? null;
+  if (a.wpb && ref) parts.push([20, Math.max(0, Math.min(1, .5 + (a.wpb / ref - 1) * 5))]);
+  else if (r.avgPace && cmp.pace.avg) parts.push([20, Math.max(0, Math.min(1, .5 + (cmp.pace.avg / r.avgPace - 1) * 5))]);
+  const wsum = parts.reduce((x, p) => x + p[0], 0);
+  const score = Math.round(parts.reduce((x, p) => x + p[0] * p[1], 0) / wsum * 100);
+  const grade = score >= 90 ? 'Excellent' : score >= 75 ? 'Strong' : score >= 60 ? 'Solid' : score >= 45 ? 'Mixed' : 'Tough one';
+
+  const notes = [], tips = [];
+  if (a.completion < .9) notes.push(`You stopped at ${Math.round(a.completion * 100)}% of the planned time.`);
+  if (a.onTarget != null) {
+    notes.push(`Your stroke rate was on target ${Math.round(a.onTarget * 100)}% of the working time${a.below > a.above && a.below > .2 ? `, and under it ${Math.round(a.below * 100)}% of the time` : a.above > .2 ? `, and over it ${Math.round(a.above * 100)}% of the time` : ''}.`);
+    if (a.below > .35) tips.push('You spent a lot of time below the target rate. If the targets feel too quick, move My stroke rates down a step; if they feel fine, think "quicker hands away" to lift the rate.');
+    if (a.above > .35) tips.push('Your rate often ran above target. If slower rates feel awkward, move My stroke rates up a step or two so the targets match how you like to row.');
+  }
+  if (a.fade != null) {
+    if (a.fade < -10) { notes.push(`Your power dropped ${Math.abs(Math.round(a.fade))}% from the first hard piece to the last.`); tips.push('Start the first hard piece a little easier so you can hold power to the end.'); }
+    else if (a.fade > -3) notes.push(`You held your power through every hard piece (${pct(a.fade)} first to last). Great pacing.`);
+  }
+  if (a.recovery != null) notes.push(`During recovery, your heart rate came down by about ${Math.round(a.recovery)} bpm on average.`);
+  if (a.drift != null) {
+    if (a.drift > 8) { notes.push(`Your heart worked ${Math.round(a.drift)}% harder for the same power in the second half.`); tips.push('That much heart-rate drift usually means the pace was a bit ambitious, or you need water and fuel. Try the next endurance session one notch easier.'); }
+    else notes.push(`Your heart rate stayed steady for the same power in the second half (${pct(a.drift)} drift). That's a good sign of endurance.`);
+  }
+  if (!a.hasHr) tips.push('No heart rate came through. Hold the handle sensors or tap Add heart strap to get heart rate insights.');
+  if (prev) {
+    if (a.wpb && cmp.wpb.prev) { const d = (a.wpb / cmp.wpb.prev - 1) * 100; notes.push(`Compared with your last ${planType(r)} session, you made ${Math.abs(Math.round(d))}% ${d >= 0 ? 'more' : 'less'} power per heartbeat${d >= 3 ? ', so you\'re getting fitter' : ''}.`); }
+    else if (r.avgPace && prev.avgPace) { const d = prev.avgPace - r.avgPace; notes.push(`Your average pace was ${Math.abs(d)} s/500m ${d >= 0 ? 'faster' : 'slower'} than last time.`); }
+  } else notes.push(`This is your first ${planType(r)} session of about this length, so I'll compare the next ones with it.`);
+  if (score >= 85 && a.completion >= .98 && (a.onTarget ?? 1) >= .8) tips.push('Ready for more: next time try one difficulty level up, or 5 to 10 minutes longer.');
+  if (!tips.length) tips.push('Keep the same settings next time and aim to beat today\'s average power.');
+  return { score, grade, notes, tips, cmp, n: sim.length, a };
+}
+function showCoach(r) {
+  const log = loadLog(), c = coach(r, log);
+  $('coTitle').textContent = `${r.name || 'Free row'} · ${when(r.date)}`;
+  $('coScore').textContent = c.score; $('coGrade').textContent = c.grade;
+  $('coRing').style.setProperty('--p', c.score);
+  $('coSum').textContent = `${clock(r.secs)} · ${r.dist} m · avg ${pace(r.avgPace)} /500m · avg ${r.avgWatts ?? '--'} W${c.a.avgHr ? ` · avg HR ${Math.round(c.a.avgHr)}` : ''}`;
+  const ul = (el, items) => { el.replaceChildren(...items.map(t => { const li = document.createElement('li'); li.textContent = t; return li; })); };
+  ul($('coNotes'), c.notes); ul($('coTips'), c.tips);
+  const rows = [['Average pace /500m', 'pace'], ['Average power', 'watts'], ['Metres per minute', 'dist'], ['Power per heartbeat', 'wpb'], ['Average heart rate', 'hr']];
+  const tb = $('coCmp'); tb.replaceChildren();
+  rows.forEach(([label, k]) => {
+    const m = c.cmp[k]; if (m.you == null) return;
+    const tr = document.createElement('tr');
+    const td = t => { const d = document.createElement('td'); d.textContent = t; tr.append(d); return d; };
+    td(label); td(m.fmt(m.you)); td(m.prev != null ? m.fmt(m.prev) : '--'); td(m.avg != null ? m.fmt(m.avg) : '--');
+    const ch = td('');
+    if (m.prev != null) { const rel = (m.you - m.prev) / Math.abs(m.prev || 1), good = m.better === 'higher' ? rel > 0 : rel < 0;
+      if (Math.abs(rel) < .01) ch.textContent = '= same'; else { ch.textContent = good ? '▲ better' : '▼ worse'; ch.className = good ? 'up' : 'down'; } }
+    tb.append(tr);
+  });
+  $('coCmpNote').textContent = c.n ? `Compared with ${c.n} past ${planType(r)} session${c.n > 1 ? 's' : ''} of a similar length (average of the last ${Math.min(5, c.n)}).` : 'No similar past workouts yet. Comparisons start after your next one.';
+  $('coachPanel').hidden = false;
+}
+$('bCoachClose').addEventListener('click', () => { $('coachPanel').hidden = true; });
+
 
 
 
