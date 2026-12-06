@@ -458,7 +458,7 @@ function renderRecent() {
   box.replaceChildren(...last.map((r, i) => {
     const el = document.createElement('div'); el.className = 'recent';
     const sc = coach(r, log).score, p = planOf(r);
-    el.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px"><b></b><span style="text-align:right"><span class="score"></span><span class="sub" style="display:block;font-size:11px">score</span></span></div><span class="sub when"></span><span class="sub stats"></span>';
+    el.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px"><b></b><span style="text-align:right;flex:none"><span class="score"></span><span style="display:block;font-size:11px;color:var(--mute)">score</span></span></div><span class="sub when"></span><span class="sub stats"></span>';
     el.querySelector('b').textContent = r.name || 'Free row';
     el.querySelector('.score').textContent = sc;
     el.querySelector('.score').title = 'Coach score';
