@@ -57,6 +57,9 @@ button.go.on{background:var(--coral);border-color:var(--coral);color:#2a0a05}
 .card{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;height:auto;padding:12px 14px;white-space:normal}
 .card b{font-size:17px}.card span{font-weight:400;color:var(--mute);font-size:14px;line-height:1.35}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
+.slide{max-width:620px}.slide input{width:100%;height:44px;accent-color:var(--teal)}
+.ends{display:flex;justify-content:space-between;color:var(--mute);font-size:13px}
+#planPanel h3 span{color:var(--ink);font-size:16px;margin-left:4px}
 .sel{background:var(--teal);border-color:var(--teal);color:#04262a}.sel span{color:#0b3d3d}
 #pTitle{font:700 30px/1.1 "Barlow Condensed",sans-serif;margin:22px 0 4px}
 #pProfile{height:56px;margin-bottom:8px}
@@ -119,8 +122,12 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
 <section id="planPanel" hidden aria-label="Choose a workout">
   <div class="top" style="display:flex;gap:12px;align-items:center"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Choose a workout</h2><button id="bPlanClose">Close</button></div>
   <h3>Type</h3><div class="cards" id="pTypes"></div>
-  <h3>Length</h3><div class="chips" id="pDur"></div>
+  <h3>Length: <span id="pMinVal"></span></h3>
+  <div class="slide"><input type="range" id="pMin" min="10" max="120" step="5" aria-label="Workout length in minutes"><span class="ends"><span>10 min</span><span>2 hours</span></span></div>
   <h3>Difficulty</h3><div class="chips" id="pLvl"></div>
+  <h3>My stroke rates: <span id="pShiftVal"></span></h3>
+  <div class="slide"><input type="range" id="pShift" min="-4" max="10" step="1" aria-label="Shift all stroke rate targets"><span class="ends"><span>Slower</span><span>Faster</span></span></div>
+  <p class="sub" style="white-space:normal">Moves every stroke rate target up or down. Saved for all future workouts, and you can change it any time.</p>
   <div id="pTitle"></div>
   <div class="profile" id="pProfile"></div>
   <div class="scroll"><table><thead><tr><th>Starts</th><th>Step</th><th>Length</th><th>Stroke rate</th><th>Resistance</th></tr></thead><tbody id="pSteps"></tbody></table></div>
@@ -262,20 +269,20 @@ const TYPES = [
   { id: 'tempo', name: 'Tempo', blurb: 'Long blocks just below your limit. Raises the pace you can keep up.' },
   { id: 'recovery', name: 'Recovery', blurb: 'Light, easy rowing to loosen up on a rest day.' },
 ];
-const DURATIONS = [10, 15, 20, 30, 45, 60];
+const fmtLen = mn => mn < 60 ? `${mn} min` : `${Math.floor(mn / 60)} h${mn % 60 ? ` ${mn % 60} min` : ''}`;
 const LEVELS = ['Easy', 'Medium', 'Hard'];
 const clampRes = v => Math.max(1, Math.min(16, Math.round(v)));
 
-function makePlan(type, minutes, level) {
+function makePlan(type, minutes, level, shift = 0) {
   const d = level - 1; // -1 easy, 0 medium, +1 hard  (level is 0..2)
   const step = (zone, secs, name) => {
     const z = ZONES[zone], work = !['warm', 'cool', 'easy', 'rest'].includes(zone);
     return { zone, secs: Math.round(secs), name: name || z.label,
-      spm: work && zone !== 'power' ? [z.spm[0] + d, z.spm[1] + d] : z.spm.slice(),
+      spm: (work && zone !== 'power' ? [z.spm[0] + d, z.spm[1] + d] : z.spm.slice()).map(v => Math.max(12, v + shift)),
       res: clampRes(z.res + d * (zone === 'rest' || zone === 'cool' ? 0 : 2)) };
   };
   const total = minutes * 60;
-  const wu = minutes <= 15 ? 180 : minutes <= 30 ? 300 : 480;
+  const wu = minutes <= 15 ? 180 : minutes <= 30 ? 300 : minutes <= 60 ? 480 : 600;
   const cd = minutes <= 15 ? 120 : minutes <= 30 ? 180 : 300;
   let M = total - wu - cd;
   const main = [];
@@ -285,12 +292,15 @@ function makePlan(type, minutes, level) {
   };
   if (type === 'hiit') {
     const [wk, rs] = [[30, 60], [40, 40], [45, 30]][level];
-    fill([step(level === 2 ? 'max' : 'hard', wk), step('rest', rs)]);
+    const pair = [step(level === 2 ? 'max' : 'hard', wk), step('rest', rs)];
+    // Longer sessions: sets of 6 intervals with 3 easy minutes between sets.
+    if (minutes > 30) fill([...Array(6)].flatMap(() => pair).concat(step('easy', 180, 'Easy between sets')));
+    fill(pair);
   } else if (type === 'endurance') {
     const surge = [0, 60, 120][level];
     fill(surge ? [step('steady', 600 - surge), step(level === 2 ? 'hard' : 'strong', surge, 'Surge')] : [step('steady', 600)]);
   } else if (type === 'pyramid') {
-    const seq = minutes >= 30 ? [1, 2, 3, 4, 3, 2, 1] : [1, 2, 3, 2, 1];
+    const seq = minutes >= 60 ? [1, 2, 3, 4, 5, 4, 3, 2, 1] : minutes >= 30 ? [1, 2, 3, 4, 3, 2, 1] : [1, 2, 3, 2, 1];
     const restRatio = [1, .75, .5][level];
     const unit = M / (seq.reduce((a, b) => a + b, 0) * (1 + restRatio));
     const u5 = Math.max(10, Math.floor(unit / 5) * 5);
@@ -312,7 +322,7 @@ function makePlan(type, minutes, level) {
   else if (M > 0) main.push(step('steady', M));
   const steps = [step('warm', wu), ...main.filter(s => s.secs > 0), step('cool', cd)];
   const t = TYPES.find(x => x.id === type);
-  return { type, minutes, level, title: `${t.name} · ${minutes} min · ${LEVELS[level]}`, steps };
+  return { type, minutes, level, shift, title: `${t.name} · ${fmtLen(minutes)} · ${LEVELS[level]}`, steps };
 }
 
 // ---- Picker
@@ -323,10 +333,13 @@ function profileHtml(plan, nowIdx) {
   const total = plan.steps.reduce((a, s) => a + s.secs, 0);
   return plan.steps.map((s, i) => `<span class="seg${i === nowIdx ? ' now' : ''}${nowIdx != null && i < nowIdx ? ' done' : ''}" style="flex:${s.secs} 0 0;height:${Math.round(ZONES[s.zone].h * 100)}%;background:${ZONES[s.zone].col}" title="${esc(s.name)}"></span>`).join('');
 }
+const shiftText = v => v === 0 ? 'standard' : `${v > 0 ? '+' : ''}${v} spm ${v > 0 ? 'faster' : 'slower'}`;
 function renderPicker() {
-  const plan = makePlan(pick.type, pick.minutes, pick.level);
+  pick.shift = pick.shift || 0;
+  const plan = makePlan(pick.type, pick.minutes, pick.level, pick.shift);
+  $('pMin').value = pick.minutes; $('pMinVal').textContent = fmtLen(pick.minutes);
+  $('pShift').value = pick.shift; $('pShiftVal').textContent = shiftText(pick.shift);
   $('pTypes').innerHTML = TYPES.map(t => `<button class="card${t.id === pick.type ? ' sel' : ''}" data-type="${t.id}"><b>${esc(t.name)}</b><span>${esc(t.blurb)}</span></button>`).join('');
-  $('pDur').innerHTML = DURATIONS.map(x => `<button class="chip${x === pick.minutes ? ' sel' : ''}" data-min="${x}">${x} min</button>`).join('');
   $('pLvl').innerHTML = LEVELS.map((x, i) => `<button class="chip${i === pick.level ? ' sel' : ''}" data-lvl="${i}">${x}</button>`).join('');
   $('pTitle').textContent = plan.title;
   $('pProfile').innerHTML = profileHtml(plan);
@@ -337,16 +350,17 @@ function renderPicker() {
 $('planPanel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.type) pick.type = b.dataset.type;
-  else if (b.dataset.min) pick.minutes = +b.dataset.min;
   else if (b.dataset.lvl) pick.level = +b.dataset.lvl;
   else return;
   renderPicker();
 });
 $('bPlans').addEventListener('click', () => { if (w && w.running) { showMsg('Stop the current workout first.'); return; } renderPicker(); $('planPanel').hidden = false; });
+$('pMin').addEventListener('input', e => { pick.minutes = +e.target.value; renderPicker(); });
+$('pShift').addEventListener('input', e => { pick.shift = +e.target.value; renderPicker(); });
 $('bPlanClose').addEventListener('click', () => { $('planPanel').hidden = true; });
 $('bPlanGo').addEventListener('click', () => {
   $('planPanel').hidden = true;
-  startWorkout(makePlan(pick.type, pick.minutes, pick.level));
+  startWorkout(makePlan(pick.type, pick.minutes, pick.level, pick.shift || 0));
 });
 
 // ---- Live guidance
