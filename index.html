@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="rl-build" content="20261206181354">
 <title>RowerLive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -1669,6 +1670,27 @@ $('bReset').addEventListener('click', () => { if (w && w.running) { showMsg('Sto
 $('bStop').addEventListener('click', disconnect);
 setInterval(() => { pills(); if (w && w.running) render(); if (rowerDev && lastData) setStatus(Date.now() - lastData < 5000 ? `Live from ${rowerDev.name || 'rower'}` : 'Connected, waiting for data. Start rowing.', Date.now() - lastData < 5000); }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (rowerDev || demoTimer)) keepAwake(); });
+// ---- Self-update: when a newer version is published, reload (only when no workout is running and no screen is open).
+const BUILD = document.querySelector('meta[name="rl-build"]')?.content || '';
+let updReady = false, newBuild = '';
+async function checkUpdate() {
+  if (location.protocol !== 'https:' || !BUILD) return;
+  try {
+    const r = await fetch(location.pathname + '?u=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+    const b = (/name="rl-build" content="([^"]+)"/.exec(await r.text()) || [])[1];
+    if (b && b !== BUILD) { updReady = true; newBuild = b; applyUpdate(); }
+  } catch (e) {}
+}
+const panelOpen = () => ['planPanel', 'logPanel', 'histPanel', 'coachPanel', 'weekPanel', 'pbPanel', 'hrPanel'].some(id => !$(id).hidden);
+function applyUpdate() {
+  if (!updReady) return;
+  let tried = ''; try { tried = sessionStorage.getItem('rl.reloadFor') || ''; } catch (e) {}
+  if (!(w && w.running) && !panelOpen() && $('count').hidden && tried !== newBuild) { try { sessionStorage.setItem('rl.reloadFor', newBuild); } catch (e) {} location.reload(); return; }
+  if (!(w && w.running) && !$('msg').querySelector('button')) showActions('A new version of RowerLive is ready.', [['Update now', () => location.reload(), true]]);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+setInterval(() => { if (updReady) applyUpdate(); else if (!document.hidden && !(w && w.running)) checkUpdate(); }, 10 * 60e3);
+checkUpdate();
 render();
 autoConnect();
 if (offerResume() === false) backupReminder();
