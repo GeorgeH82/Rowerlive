@@ -15,28 +15,32 @@
 :root{color-scheme:dark;--bg:#071a22;--panel:#0e2a35;--ink:#eaf6f6;--mute:#8fb0b6;--teal:#19c3b2;--coral:#ff6b57}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
+body{height:100vh;height:100dvh}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:16px max(3vw,16px)}
+header{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px max(2.5vw,14px)}
 h1{font:700 28px/1.05 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.5px}
 #status{color:var(--mute);font-size:15px;flex:1 1 220px}
 #status.live{color:var(--teal)}
 .btns{display:flex;flex-wrap:wrap;gap:8px}
-button{font:600 16px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid #23505e;background:var(--panel);color:var(--ink);cursor:pointer}
+button{font:600 16px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid #23505e;background:var(--panel);color:var(--ink);cursor:pointer}
 button.primary{background:var(--teal);border-color:var(--teal);color:#04262a}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 button[hidden]{display:none}
-main{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(150px,1fr);gap:14px;padding:0 max(3vw,16px) 16px}
-.tile{background:var(--panel);border-radius:20px;padding:16px 20px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+main{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:12px;padding:0 max(2.5vw,14px) 12px}
+.tile{background:var(--panel);border-radius:18px;padding:12px 18px;min-height:0;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
 .lab{font-size:13px;font-weight:600;color:var(--teal)}
 .hr .lab{color:var(--coral)}
-.val{font:700 clamp(56px,11vw,150px)/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
-.big .val{font-size:clamp(64px,14vw,190px)}
+.val{font:700 clamp(40px,min(10vw,11vh),150px)/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big .val{font-size:clamp(48px,min(13vw,14vh),190px)}
 .val small{font-size:.32em;color:var(--mute);margin-left:6px;font-weight:500}
 .sub{color:var(--mute);font-size:15px;min-height:1.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #msg{margin:0 max(3vw,16px) 12px;padding:12px 16px;border-radius:12px;background:#3a2212;color:#ffd2b8}
 #msg:empty{display:none}
-footer{color:var(--mute);font-size:13px;padding:0 max(3vw,16px) 14px}
-@media(max-width:600px){main{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}.val{font-size:72px}.big .val{font-size:88px}}
+footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
+/* Landscape: 3 across, 2 rows, everything on one screen */
+@media(orientation:landscape){main{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}.val{font-size:clamp(40px,min(7vw,16vh),150px)}.big .val{font-size:clamp(44px,min(8vw,19vh),170px)}footer{display:none}}
+.connected #bConnect,.connected #bAll{display:none}
+@media(max-width:600px) and (orientation:portrait){body{height:auto}main{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-rows:auto}.val{font-size:72px}.big .val{font-size:88px}}
 @media(prefers-reduced-motion:no-preference){.val{transition:color .3s}}
 </style>
 </head>
@@ -167,7 +171,7 @@ async function startRower() {
   try { const cp = await svc.getCharacteristic(CONTROL); await cp.startNotifications(); await cp.writeValue(new Uint8Array([0])); } catch (e) {}
   try { const hs = await server.getPrimaryService(HRS); const hc = await hs.getCharacteristic(HRM);
         hc.addEventListener('characteristicvaluechanged', e => { const v = parseHr(e.target.value); if (v) { m.hr = v; render(); } }); await hc.startNotifications(); } catch (e) {}
-  $('bStop').hidden = false;
+  $('bStop').hidden = false; document.body.classList.add('connected');
   keepAwake();
   setStatus(`Connected to ${rowerDev.name || 'rower'}. Start rowing.`);
 }
@@ -200,7 +204,7 @@ function disconnect() {
   const r = rowerDev, h = hrDev; rowerDev = null; hrDev = null; strapHr = null;
   try { r?.gatt.disconnect(); } catch (e) {} try { h?.gatt.disconnect(); } catch (e) {}
   stopDemo(); wakeLock?.release?.(); wakeLock = null;
-  $('bStop').hidden = true; setStatus('Not connected.'); render();
+  $('bStop').hidden = true; document.body.classList.remove('connected'); setStatus('Not connected.'); render();
 }
 
 function startDemo() {
