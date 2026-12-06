@@ -698,12 +698,12 @@ function coach(r, log) {
   }
   if (a.fade != null) {
     if (a.fade < -10) { notes.push(`Your power dropped ${Math.abs(Math.round(a.fade))}% from the first hard piece to the last.`); tips.push('Start the first hard piece a little easier so you can hold power to the end.'); }
-    else if (a.fade > -3) notes.push(`You held your power through every hard piece (${pct(a.fade)} first to last). Great pacing.`);
+    else if (a.fade > -3) notes.push(`You held your power through every hard piece${Math.round(a.fade) ? ` (${pct(a.fade)} first to last)` : ''}. Great pacing.`);
   }
   if (a.recovery != null) notes.push(`During recovery, your heart rate came down by about ${Math.round(a.recovery)} bpm on average.`);
   if (a.drift != null) {
     if (a.drift > 8) { notes.push(`Your heart worked ${Math.round(a.drift)}% harder for the same power in the second half.`); tips.push('That much heart-rate drift usually means the pace was a bit ambitious, or you need water and fuel. Try the next endurance session one notch easier.'); }
-    else notes.push(`Your heart rate stayed steady for the same power in the second half (${pct(a.drift)} drift). That's a good sign of endurance.`);
+    else notes.push(`Your heart rate stayed steady for the same power in the second half${Math.round(a.drift) ? ` (${pct(a.drift)} drift)` : ''}. That's a good sign of endurance.`);
   }
   if (!a.hasHr) tips.push('No heart rate came through. Hold the handle sensors or tap Add heart strap to get heart rate insights.');
   if (prev) {
