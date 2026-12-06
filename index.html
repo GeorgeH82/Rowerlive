@@ -48,7 +48,7 @@ button.go.on{background:var(--coral);border-color:var(--coral);color:#2a0a05}
 .profile{grid-column:1/-1;display:flex;align-items:flex-end;gap:2px;height:34px;margin-top:6px}
 .seg{border-radius:3px 3px 0 0;min-width:2px;opacity:.85}.seg.done{opacity:.3}.seg.now{opacity:1;outline:2px solid #fff;outline-offset:1px}
 .tile.ok .val{color:#7ef0c8}.tile.low .val,.tile.high .val{color:#ffb35c}
-.running #bPlans,.running #bDemo,.running #bLog,.running #bReset,.running #bAll,.running #bConnect{display:none}
+.running #bQuick,.running #bPlans,.running #bDemo,.running #bLog,.running #bReset,.running #bAll,.running #bConnect{display:none}
 #bVoice{display:none}.guided #bVoice{display:inline-block}
 #planPanel{position:fixed;inset:0;background:var(--bg);z-index:5;overflow:auto;padding:16px max(3vw,16px) 28px}
 #planPanel[hidden]{display:none}
@@ -137,6 +137,7 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
     <button class="primary" id="bPlans">Workouts</button>
     <button id="bVoice">Voice on</button>
     <button id="bView">Show chart</button>
+    <button class="primary" id="bQuick" hidden>Reconnect</button>
     <button class="primary" id="bConnect">Connect rower</button>
     <button id="bAll">Show all devices</button>
     <button id="bHr">Add heart strap</button>
@@ -896,9 +897,7 @@ async function connectRower(all) {
     const dev = await navigator.bluetooth.requestDevice(all === true
       ? { acceptAllDevices: true, optionalServices: [FTMS, HRS] }
       : { filters: [{ services: [FTMS] }], optionalServices: [HRS] });
-    rowerDev = dev;
-    dev.addEventListener('gattserverdisconnected', onRowerGone);
-    await startRower();
+    await attachRower(dev);
   } catch (e) {
     rowerDev = null;
     if (cancelled(e)) showMsg(`No rower found or picked (${errText(e)}). Row a few strokes to wake the monitor and try again, or tap Show all devices.`);
@@ -913,48 +912,100 @@ async function startRower() {
   try { svc = await server.getPrimaryService(FTMS); }
   catch (e) { showMsg(`${rowerDev.name || 'This device'} doesn't offer the standard Fitness Machine (FTMS) service. Tell Claude your rower model.`); rowerDev.gatt.disconnect(); return; }
   const ch = await svc.getCharacteristic(ROWER_DATA);
-  ch.addEventListener('characteristicvaluechanged', e => { Object.assign(m, parseRower(e.target.value)); lastData = Date.now(); accumulate(); render(); });
+  if (!ch._wired) { ch._wired = true; ch.addEventListener('characteristicvaluechanged', e => { Object.assign(m, parseRower(e.target.value)); lastData = Date.now(); accumulate(); render(); }); }
   await ch.startNotifications();
   // Some rowers only stream after "Request Control" (opcode 0x00).
   try { const cp = await svc.getCharacteristic(CONTROL); await cp.startNotifications(); await cp.writeValue(new Uint8Array([0])); ctrlPoint = cp; } catch (e) {}
   // Fitness Machine Feature (0x2ACC): target-setting flags start at byte 4; bit 2 = resistance can be set by the app.
   try { const f = await (await svc.getCharacteristic(uuid('2acc'))).readValue(); autoRes = !!ctrlPoint && f.byteLength >= 8 && (f.getUint32(4, true) & 4) !== 0; } catch (e) { autoRes = false; }
   try { const hs = await server.getPrimaryService(HRS); const hc = await hs.getCharacteristic(HRM);
-        hc.addEventListener('characteristicvaluechanged', e => { const v = parseHr(e.target.value); if (v) { m.hr = v; render(); } }); await hc.startNotifications(); } catch (e) {}
+        if (!hc._wired) { hc._wired = true; hc.addEventListener('characteristicvaluechanged', e => { const v = parseHr(e.target.value); if (v) { m.hr = v; render(); } }); } await hc.startNotifications(); } catch (e) {}
   $('bStop').hidden = false; document.body.classList.add('connected');
   keepAwake();
   setStatus(`Connected to ${rowerDev.name || 'rower'}. Start rowing.`);
 }
 
-async function onRowerGone() {
-  if (!rowerDev) return;
-  setStatus('Rower disconnected. Reconnecting…');
-  for (let i = 0; i < 5 && rowerDev; i++) {
-    await new Promise(r => setTimeout(r, 1500 * (i + 1)));
-    try { await startRower(); return; } catch (e) {}
-  }
-  if (rowerDev) setStatus('Lost the rower. Tap Connect rower to try again.');
+// ---- Remembered devices and automatic (re)connection
+const DEVKEY = 'rowerlive.devices';
+const savedDevs = () => { try { return JSON.parse(localStorage.getItem(DEVKEY)) || {}; } catch (e) { return {}; } };
+const saveDev = (kind, dev) => { try { const d = savedDevs(); d[kind] = { id: dev.id, name: dev.name || '' }; localStorage.setItem(DEVKEY, JSON.stringify(d)); } catch (e) {} };
+function wireRower(dev) { rowerDev = dev; if (!dev._wired) { dev._wired = true; dev.addEventListener('gattserverdisconnected', () => onRowerGone(dev)); } }
+async function attachRower(dev) { wireRower(dev); saveDev('rower', dev); await startRower(); updateQuick(); }
+function onRowerGone(dev) {
+  if (rowerDev !== dev) return; // disconnected on purpose
+  document.body.classList.remove('connected');
+  setStatus(`Rower disconnected. Waiting for ${dev.name || 'it'} to come back…`);
+  waitFor(dev, startRower, 'rower');
 }
-
+// Keep trying to connect until the device is switched on (or until you tap Disconnect).
+async function waitFor(dev, start, kind) {
+  if (dev._waiting) return; dev._waiting = true;
+  const current = () => (kind === 'rower' ? rowerDev : hrDev) === dev;
+  try {
+    for (let i = 0; current(); i++) {
+      try { await start(); updateQuick(); return; } catch (e) {}
+      if (kind === 'rower' && current()) setStatus(`Waiting for ${dev.name || 'your rower'}. Turn it on or row a stroke to wake it.`);
+      await new Promise(r => setTimeout(r, Math.min(10000, 3000 + i * 1000)));
+    }
+  } finally { dev._waiting = false; }
+}
+function wireHr(dev) { hrDev = dev; if (!dev._wired) { dev._wired = true; dev.addEventListener('gattserverdisconnected', () => { strapHr = null; render(); if (hrDev === dev) waitFor(dev, startHr, 'hr'); }); } }
+async function startHr() {
+  const s = await hrDev.gatt.connect();
+  const c = await (await s.getPrimaryService(HRS)).getCharacteristic(HRM);
+  if (!c._wired) { c._wired = true; c.addEventListener('characteristicvaluechanged', e => { strapHr = parseHr(e.target.value) || null; render(); }); }
+  await c.startNotifications();
+  $('bStop').hidden = false; render();
+}
 async function connectHr() {
   showMsg(''); if (!needBluetooth()) return;
   try {
-    hrDev = await navigator.bluetooth.requestDevice({ filters: [{ services: [HRS] }] });
-    const s = await hrDev.gatt.connect();
-    const c = await (await s.getPrimaryService(HRS)).getCharacteristic(HRM);
-    c.addEventListener('characteristicvaluechanged', e => { strapHr = parseHr(e.target.value) || null; render(); });
-    await c.startNotifications();
-    hrDev.addEventListener('gattserverdisconnected', () => { strapHr = null; render(); });
-    $('bStop').hidden = false;
-    render();
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [HRS] }] });
+    wireHr(dev); saveDev('hr', dev); await startHr(); updateQuick();
   } catch (e) { showMsg(`Heart strap: ${errText(e)}`); hrDev = null; }
 }
+// On opening the page: reconnect to the remembered rower and heart rate monitor.
+let autoOk = false;
+async function autoConnect() {
+  const sv = savedDevs();
+  if (!sv.rower && !sv.hr) return;
+  if (navigator.bluetooth && navigator.bluetooth.getDevices) {
+    try {
+      const devs = await navigator.bluetooth.getDevices();
+      const find = x => x && (devs.find(d => d.id === x.id) || devs.find(d => x.name && d.name === x.name));
+      const r = find(sv.rower), h = find(sv.hr);
+      if (r) { autoOk = true; wireRower(r); setStatus(`Looking for ${r.name || 'your rower'}…`); waitFor(r, startRower, 'rower'); }
+      if (h) { autoOk = true; wireHr(h); waitFor(h, startHr, 'hr'); }
+    } catch (e) {}
+  }
+  updateQuick();
+}
+// Where the browser can't reconnect by itself, one tap reconnects each remembered device (no list to pick from).
+function updateQuick() {
+  const sv = savedDevs(), b = $('bQuick');
+  const needR = sv.rower && !(rowerDev && rowerDev.gatt && rowerDev.gatt.connected) && !(autoOk && rowerDev);
+  const needH = sv.hr && !(hrDev && hrDev.gatt && hrDev.gatt.connected) && !(autoOk && hrDev);
+  const target = needR ? ['rower', sv.rower] : needH ? ['hr', sv.hr] : null;
+  b.hidden = !target || demoTimer != null;
+  if (target) { b.textContent = `Reconnect ${target[1].name || (target[0] === 'rower' ? 'rower' : 'heart strap')}`; b.dataset.kind = target[0]; }
+}
+$('bQuick').addEventListener('click', async () => {
+  const kind = $('bQuick').dataset.kind, sv = savedDevs()[kind]; if (!sv || !needBluetooth()) return;
+  showMsg('');
+  try {
+    const opts = kind === 'rower'
+      ? { filters: sv.name ? [{ name: sv.name }] : [{ services: [FTMS] }], optionalServices: [FTMS, HRS] }
+      : { filters: sv.name ? [{ name: sv.name }] : [{ services: [HRS] }], optionalServices: [HRS] };
+    const dev = await navigator.bluetooth.requestDevice(opts);
+    if (kind === 'rower') { stopDemo(); await attachRower(dev); } else { wireHr(dev); saveDev('hr', dev); await startHr(); updateQuick(); }
+  } catch (e) { showMsg(cancelled(e) ? `Couldn't find ${sv.name || 'it'}. Make sure it's switched on, then tap again.` : `Couldn't connect: ${errText(e)}`); }
+});
 
 function disconnect() {
   const r = rowerDev, h = hrDev; rowerDev = null; hrDev = null; strapHr = null;
   try { r?.gatt.disconnect(); } catch (e) {} try { h?.gatt.disconnect(); } catch (e) {}
   stopDemo(); wakeLock?.release?.(); wakeLock = null;
-  $('bStop').hidden = true; document.body.classList.remove('connected'); setStatus('Not connected.'); render();
+  $('bStop').hidden = true; document.body.classList.remove('connected'); setStatus('Not connected.'); render(); updateQuick();
 }
 
 function startDemo() {
@@ -979,6 +1030,7 @@ $('bStop').addEventListener('click', disconnect);
 setInterval(() => { if (w && w.running) render(); if (rowerDev && lastData) setStatus(Date.now() - lastData < 5000 ? `Live from ${rowerDev.name || 'rower'}` : 'Connected, waiting for data. Start rowing.', Date.now() - lastData < 5000); }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (rowerDev || demoTimer)) keepAwake(); });
 render();
+autoConnect();
 }
 </script>
 </body>
