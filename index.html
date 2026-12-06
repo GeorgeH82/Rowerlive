@@ -46,6 +46,7 @@ footer{color:var(--mute);font-size:13px;padding:0 max(3vw,16px) 14px}
   <div id="status">Not connected. Wake your rower's monitor, then tap Connect rower.</div>
   <div class="btns">
     <button class="primary" id="bConnect">Connect rower</button>
+    <button id="bAll">Show all devices</button>
     <button id="bHr">Add heart strap</button>
     <button id="bDemo">Demo</button>
     <button id="bReset">Reset</button>
@@ -64,7 +65,11 @@ footer{color:var(--mute);font-size:13px;padding:0 max(3vw,16px) 14px}
 <footer>Works in a browser with Web Bluetooth: Bluefy on iPad, Chrome or Edge on a computer. Uses the standard Fitness Machine (FTMS) protocol.</footer>
 <script>
 {
-const FTMS = 0x1826, ROWER_DATA = 0x2ad1, CONTROL = 0x2ad9, HRS = 0x180d, HRM = 0x2a37;
+// Full 128-bit UUID strings: the most widely supported form (Bluefy included).
+const uuid = n => `0000${n}-0000-1000-8000-00805f9b34fb`;
+const FTMS = uuid('1826'), ROWER_DATA = uuid('2ad1'), CONTROL = uuid('2ad9'), HRS = uuid('180d'), HRM = uuid('2a37');
+const errText = e => (e && (e.message || e.name)) || (typeof e === 'string' ? e : '') || (() => { try { return JSON.stringify(e); } catch (x) { return String(e); } })() || 'unknown error';
+const cancelled = e => /cancel|NotFound|no device|chooser/i.test(errText(e)) || (e && e.name === 'NotFoundError');
 const $ = id => document.getElementById(id);
 let m = {}, strapHr = null, lastData = 0, rowerDev = null, hrDev = null, demoTimer = null, demoT0 = 0, wakeLock = null;
 
@@ -131,24 +136,21 @@ function needBluetooth() {
   return false;
 }
 
-async function connectRower() {
+async function connectRower(all) {
   showMsg(''); if (!needBluetooth()) return;
   stopDemo();
   try {
-    let dev;
-    try {
-      dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [FTMS] }], optionalServices: [HRS] });
-    } catch (e) {
-      if (e.name !== 'NotFoundError') throw e;
-      // Nothing advertised FTMS: let the person pick from all devices.
-      dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [FTMS, HRS] });
-    }
+    // "all" lists every Bluetooth device, for rowers that don't advertise the fitness machine service.
+    const dev = await navigator.bluetooth.requestDevice(all === true
+      ? { acceptAllDevices: true, optionalServices: [FTMS, HRS] }
+      : { filters: [{ services: [FTMS] }], optionalServices: [HRS] });
     rowerDev = dev;
     dev.addEventListener('gattserverdisconnected', onRowerGone);
     await startRower();
   } catch (e) {
-    if (e.name === 'NotFoundError') setStatus('No rower picked. Wake the monitor and try again.');
-    else showMsg(`Couldn't connect: ${e.message}`);
+    rowerDev = null;
+    if (cancelled(e)) showMsg(`No rower found or picked (${errText(e)}). Row a few strokes to wake the monitor and try again, or tap Show all devices.`);
+    else showMsg(`Couldn't connect: ${errText(e)}`);
   }
 }
 
@@ -191,7 +193,7 @@ async function connectHr() {
     hrDev.addEventListener('gattserverdisconnected', () => { strapHr = null; render(); });
     $('bStop').hidden = false;
     render();
-  } catch (e) { if (e.name !== 'NotFoundError') showMsg(`Heart strap: ${e.message}`); hrDev = null; }
+  } catch (e) { showMsg(`Heart strap: ${errText(e)}`); hrDev = null; }
 }
 
 function disconnect() {
@@ -213,7 +215,8 @@ function startDemo() {
 }
 function stopDemo() { if (demoTimer) { clearInterval(demoTimer); demoTimer = null; } }
 
-$('bConnect').addEventListener('click', connectRower);
+$('bConnect').addEventListener('click', () => connectRower(false));
+$('bAll').addEventListener('click', () => connectRower(true));
 $('bHr').addEventListener('click', connectHr);
 $('bDemo').addEventListener('click', startDemo);
 $('bReset').addEventListener('click', () => { m = {}; demoT0 = Date.now(); render(); });
