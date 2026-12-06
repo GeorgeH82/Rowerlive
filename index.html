@@ -57,6 +57,10 @@ button.go.on{background:var(--coral);border-color:var(--coral);color:#2a0a05}
 .card{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;height:auto;padding:12px 14px;white-space:normal}
 .card b{font-size:17px}.card span{font-weight:400;color:var(--mute);font-size:14px;line-height:1.35}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
+.recent{background:var(--panel);border:1px solid #23505e;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.recent b{font-size:16px}.recent .sub{font-size:14px;white-space:normal}
+.recent .score{font:700 22px/1 "Barlow Condensed",sans-serif;color:var(--teal)}
+.recent button{align-self:flex-start;margin-top:6px;min-height:40px}
 .slide{max-width:620px}.slide input{width:100%;height:44px;accent-color:var(--teal)}
 .ends{display:flex;justify-content:space-between;color:var(--mute);font-size:13px}
 #planPanel h3 span{color:var(--ink);font-size:16px;margin-left:4px}
@@ -210,6 +214,7 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
 </section>
 <section id="planPanel" hidden aria-label="Choose a workout">
   <div class="top" style="display:flex;gap:12px;align-items:center"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Choose a workout</h2><button id="bPlanClose">Close</button></div>
+  <div id="pRecentWrap"><h3>Your last workouts</h3><div class="cards" id="pRecent"></div></div>
   <h3>Type</h3><div class="cards" id="pTypes"></div>
   <h3>Length: <span id="pMinVal"></span></h3>
   <div class="slide"><input type="range" id="pMin" min="10" max="120" step="5" aria-label="Workout length in minutes"><span class="ends"><span>10 min</span><span>2 hours</span></span></div>
@@ -434,7 +439,37 @@ function profileHtml(plan, nowIdx) {
   return plan.steps.map((s, i) => `<span class="seg${i === nowIdx ? ' now' : ''}${nowIdx != null && i < nowIdx ? ' done' : ''}" style="flex:${s.secs} 0 0;height:${Math.round(ZONES[s.zone].h * 100)}%;background:${ZONES[s.zone].col}" title="${esc(s.name)}"></span>`).join('');
 }
 const shiftText = v => v === 0 ? 'standard' : `${v > 0 ? '+' : ''}${v} spm ${v > 0 ? 'faster' : 'slower'}`;
+// Settings of a saved workout, so it can be picked again (older entries: read them from the title).
+function planOf(r) {
+  if (!r.plan) return null;
+  const parts = (r.plan.title || '').split(' · ');
+  const tname = r.plan.type || parts[0];
+  const t = TYPES.find(x => x.name === tname); if (!t) return null;
+  let minutes = r.plan.minutes;
+  if (!minutes && parts[1]) { const h = /(\d+) h/.exec(parts[1]), mm = /(\d+) min/.exec(parts[1]); minutes = (h ? +h[1] * 60 : 0) + (mm ? +mm[1] : 0); }
+  const level = r.plan.level ?? Math.max(0, LEVELS.indexOf(parts[2]));
+  return minutes ? { type: t.id, minutes, level } : null;
+}
+const ago = t => { const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / DAY);
+  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? `${days} days ago` : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }); };
+function renderRecent() {
+  const log = loadLog(), last = log.slice(0, 3), box = $('pRecent');
+  $('pRecentWrap').hidden = !last.length;
+  box.replaceChildren(...last.map((r, i) => {
+    const el = document.createElement('div'); el.className = 'recent';
+    const sc = coach(r, log).score, p = planOf(r);
+    el.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px"><b></b><span style="text-align:right"><span class="score"></span><span class="sub" style="display:block;font-size:11px">score</span></span></div><span class="sub when"></span><span class="sub stats"></span>';
+    el.querySelector('b').textContent = r.name || 'Free row';
+    el.querySelector('.score').textContent = sc;
+    el.querySelector('.score').title = 'Coach score';
+    el.querySelector('.when').textContent = ago(r.date);
+    el.querySelector('.stats').textContent = `${clock(r.secs)} · ${r.dist} m · avg ${pace(r.avgPace)} /500m · ${r.avgWatts ?? '--'} W`;
+    if (p) { const b = document.createElement('button'); b.textContent = 'Do this again'; b.dataset.again = i; el.append(b); }
+    return el;
+  }));
+}
 function renderPicker() {
+  renderRecent();
   pick.shift = pick.shift || 0;
   const plan = makePlan(pick.type, pick.minutes, pick.level, pick.shift);
   $('pMin').value = pick.minutes; $('pMinVal').textContent = fmtLen(pick.minutes);
@@ -449,6 +484,7 @@ function renderPicker() {
 }
 $('planPanel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.again != null) { const p = planOf(loadLog()[+b.dataset.again]); if (p) { Object.assign(pick, p); renderPicker(); $('pTitle').scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
   if (b.dataset.type) pick.type = b.dataset.type;
   else if (b.dataset.lvl) pick.level = +b.dataset.lvl;
   else return;
