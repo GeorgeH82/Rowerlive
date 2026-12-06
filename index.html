@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="rl-build" content="20261206181354">
+<meta name="rl-build" content="20261206181934">
 <title>RowerLive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -126,6 +126,22 @@ td.up{color:#7ef0c8}td.down{color:#ffb35c}
 @media(max-width:700px){.cocols{grid-template-columns:minmax(0,1fr)}}
 #hrPanel{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;padding:16px max(3vw,16px) 28px}
 #hrPanel[hidden]{display:none}
+#historyPanel{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;padding:16px max(3vw,16px) 28px}
+#historyPanel[hidden]{display:none}
+#hsStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0}
+#hsStats .v{font-size:clamp(26px,3.4vw,40px)}#hsStats .sub{font-size:13px;white-space:normal}
+#histBody{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.hchart{background:var(--panel);border-radius:16px;padding:10px 12px}
+.hchart h3{font-size:13px;color:var(--ink);margin:0 0 6px;font-weight:600}
+.hbars{display:flex;gap:3px;align-items:stretch;height:190px}
+.hb{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;min-height:0;height:100%;padding:0;border:0;background:transparent;border-radius:6px}
+.hb .hcol{flex:1;width:100%;display:flex;align-items:flex-end}
+.hb i{display:block;width:100%;border-radius:4px 4px 0 0;opacity:.55;min-height:0}
+.hb.on i{opacity:1}.hb.on .hl{color:var(--ink)}
+.hb .hv{line-height:14px;font-size:11px;color:var(--ink);white-space:nowrap;min-height:14px;font-weight:600}
+.hb .hl{min-height:14px;line-height:14px;font-size:10px;color:var(--mute);white-space:nowrap;font-weight:400}
+@media(max-width:900px){#histBody{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){#hsStats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #pbPanel{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;padding:16px max(3vw,16px) 28px}
 #pbPanel[hidden]{display:none}
 #pbBody{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
@@ -203,6 +219,7 @@ table.edit .sname{display:block;font-size:12px;color:var(--mute);margin-top:2px;
     <button id="bMore" aria-haspopup="true" aria-expanded="false">More ▾</button>
     <div id="menu" hidden role="menu">
       <button id="bLog">Workout log</button>
+      <button id="bHistory">History</button>
       <button id="bWeek">Weekly report</button>
       <button id="bPBs">Personal bests</button>
       <button id="bHrZ">Heart rate zones</button>
@@ -280,6 +297,15 @@ table.edit .sname{display:block;font-size:12px;color:var(--mute);margin-top:2px;
     <div class="cobox"><h3>Coach's advice</h3><ul id="wkTips"></ul></div>
   </div>
   <div class="cobox" style="margin-top:14px"><h3>Suggested for next week</h3><ul id="wkPlan"></ul><p class="sub" style="white-space:normal">Pick these in Workouts. The plan adapts to how this week went.</p></div>
+</section>
+<section id="historyPanel" hidden aria-label="History">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">History</h2>
+    <div class="chips" id="hsMode"><button class="chip" data-mode="week">Weeks</button><button class="chip" data-mode="month">Months</button></div><button class="primary" id="bHistoryClose">Close</button></div>
+  <div id="hsPeriod" style="font:700 22px/1.2 'Barlow Condensed',sans-serif;margin:12px 0 0"></div>
+  <div id="hsStats"></div>
+  <div id="histBody"><div class="hchart" id="hsTime"></div><div class="hchart" id="hsDist"></div><div class="hchart" id="hsEff"></div></div>
+  <p class="sub" id="hsTotal" style="white-space:normal;margin:10px 0 4px"></p>
+  <p class="sub" style="white-space:normal">Effort points measure how hard you trained, not just how long. With heart rate, each minute scores 1 point in zone 1 up to 5 points in zone 5, so 30 minutes in zone 4 (120) counts for more than 30 easy minutes in zone 2 (60). Without heart rate, it's estimated from your power. Aim to grow your weekly effort slowly, about 10% a week at most.</p>
 </section>
 <section id="pbPanel" hidden aria-label="Personal bests">
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Personal bests</h2><button class="primary" id="bPbClose">Close</button></div>
@@ -474,9 +500,9 @@ const when = t => new Date(t).toLocaleString([], { weekday: 'short', day: 'numer
 function renderLog() {
   const log = loadLog();
   $('logBody').innerHTML = !log.length ? '<p class="empty">No workouts yet. Tap Start workout, row, then Stop workout.</p>' :
-    `<div class="scroll"><table><thead><tr><th>Date</th><th>Workout</th><th>Time</th><th>Distance</th><th>Avg /500m</th><th>Avg spm</th><th>Avg W</th><th>kcal</th><th>Max HR</th><th></th></tr></thead><tbody>` +
+    `<div class="scroll"><table><thead><tr><th>Date</th><th>Workout</th><th>Time</th><th>Distance</th><th>Avg /500m</th><th>Avg spm</th><th>Avg W</th><th>kcal</th><th>Max HR</th><th>Effort</th><th></th></tr></thead><tbody>` +
     log.map((r, i) => `<tr><td>${esc(when(r.date))}</td><td>${esc(r.name || 'Free row')}</td><td>${esc(clock(r.secs))}</td><td>${esc(r.dist)} m</td><td>${esc(pace(r.avgPace))}</td>
-      <td>${esc(r.avgRate ?? '--')}</td><td>${esc(r.avgWatts ?? '--')}</td><td>${esc(r.kcal)}</td><td>${esc(r.hrMax ?? '--')}</td>
+      <td>${esc(r.avgRate ?? '--')}</td><td>${esc(r.avgWatts ?? '--')}</td><td>${esc(r.kcal)}</td><td>${esc(r.hrMax ?? '--')}</td><td>${esc(effortOf(r))}</td>
       <td><button data-coach="${i}">Coach</button> <button data-strava="${i}">Strava</button> <button data-chart="${i}">Chart</button> <button data-del="${i}">Delete</button></td></tr>`).join('') + '</tbody></table></div>';
 }
 $('logBody').addEventListener('click', e => {
@@ -1479,6 +1505,70 @@ try { const lw = monday(Date.now()) - 7 * DAY; if (+(localStorage.getItem('rower
 
 
 
+// ---- History: hours, distance and effort points per week or month
+// Effort points: minutes in each heart rate zone x 1..5 (zone 1 = 1 point a minute, zone 5 = 5), a standard "training load".
+// Without heart rate: about 2.5 points a minute, scaled by how hard you pulled compared with your usual power.
+const effCache = new Map();
+let effMedW = null;
+function effortOf(r) {
+  const key = r.date + ':' + MX().v; if (effCache.has(key)) return effCache.get(key);
+  const zt = zoneTimes(r, MX().v), cov = zt.reduce((a, b) => a + b, 0), wt = [.5, 1, 2, 3, 4, 5];
+  let pts;
+  if (r.secs > 0 && cov >= r.secs * .5) pts = zt.reduce((a, s, z) => a + s / 60 * wt[z], 0) * r.secs / cov;
+  else {
+    if (effMedW == null) { const v = loadLog().map(x => x.avgWatts).filter(Boolean).sort((a, b) => a - b); effMedW = v.length ? v[Math.floor(v.length / 2)] : 0; }
+    const f = r.avgWatts && effMedW ? Math.max(.5, Math.min(1.8, r.avgWatts / effMedW)) : 1;
+    pts = r.secs / 60 * 2.5 * f;
+  }
+  pts = Math.round(pts); effCache.set(key, pts); return pts;
+}
+let histMode = 'week', histSel = null;
+function periods(mode, n) {
+  const out = [], now = new Date();
+  for (let i = n - 1; i >= 0; i--) {
+    if (mode === 'week') { const s = monday(Date.now()) - i * 7 * DAY; out.push({ s, e: s + 7 * DAY, short: new Date(s).toLocaleDateString([], { day: 'numeric', month: 'short' }), long: `Week of ${new Date(s).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}` }); }
+    else { const d = new Date(now.getFullYear(), now.getMonth() - i, 1), e = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+      out.push({ s: d.getTime(), e: e.getTime(), short: d.toLocaleDateString([], { month: 'short' }), long: d.toLocaleDateString([], { month: 'long', year: 'numeric' }) }); }
+  }
+  return out;
+}
+function renderHistory() {
+  effMedW = null;
+  const log = loadLog(), P = periods(histMode, 12);
+  P.forEach(p => { const l = log.filter(r => r.date >= p.s && r.date < p.e);
+    p.n = l.length; p.secs = l.reduce((a, r) => a + r.secs, 0); p.dist = l.reduce((a, r) => a + r.dist, 0); p.eff = l.reduce((a, r) => a + effortOf(r), 0); });
+  const si = histSel != null && histSel < P.length ? histSel : P.length - 1, cur = P[si], prev = P[si - 1];
+  document.querySelectorAll('#hsMode button').forEach(b => b.classList.toggle('sel', b.dataset.mode === histMode));
+  $('hsPeriod').textContent = cur.long + (si === P.length - 1 ? (histMode === 'week' ? ' (this week)' : ' (this month)') : '');
+  const ongoing = si === P.length - 1;
+  const chg = (a, b, f) => !prev ? '' : ongoing ? `so far · the ${histMode} before: ${f(b || 0)}` : !b ? (a ? 'up from nothing' : '') : Math.abs(a / b - 1) < .01 ? `same as the ${histMode} before` : `${a > b ? '▲' : '▼'} ${Math.abs(Math.round((a / b - 1) * 100))}% vs the ${histMode} before`;
+  const hrs = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : `${Math.round(s / 60)} min`;
+  const km = d => `${(d / 1000).toFixed(1)} km`;
+  const tiles = [['Time rowed', hrs(cur.secs), chg(cur.secs, prev?.secs, hrs)], ['Distance', km(cur.dist), chg(cur.dist, prev?.dist, km)],
+    ['Workouts', String(cur.n), prev ? `${prev.n} the ${histMode} before` : ''], ['Effort points', String(cur.eff), chg(cur.eff, prev?.eff, String)]];
+  $('hsStats').replaceChildren(...tiles.map(([l, v, d]) => { const el = document.createElement('div'); el.className = 'mini';
+    el.innerHTML = '<div class="lab"></div><div class="v"></div><div class="sub"></div>'; el.children[0].textContent = l; el.children[1].textContent = v; el.children[2].textContent = d; return el; }));
+  const chart = (id, title, val, fmt, col) => {
+    const mx = Math.max(...P.map(val), 0) || 1, box = $(id);
+    box.innerHTML = '<h3></h3><div class="hbars"></div>'; box.querySelector('h3').textContent = title;
+    box.querySelector('.hbars').replaceChildren(...P.map((p, i) => { const b = document.createElement('button'); b.className = 'hb' + (i === si ? ' on' : ''); b.dataset.i = i;
+      b.setAttribute('aria-label', `${p.long}: ${fmt(val(p))}`);
+      b.innerHTML = '<span class="hv"></span><span class="hcol"><i></i></span><span class="hl"></span>';
+      b.querySelector('.hv').textContent = i === si || (val(p) === mx && val(p) > 0) ? fmt(val(p)) : '';
+      const bar = b.querySelector('i'); bar.style.height = `${val(p) / mx * 100}%`; bar.style.background = col;
+      b.querySelector('.hl').textContent = histMode === 'month' || box.clientWidth > 560 || i === si || (P.length - 1 - i) % 2 === 0 ? p.short : ''; return b; }));
+  };
+  chart('hsTime', 'Hours rowed', p => p.secs / 3600, v => v ? (v < 1 ? `${Math.round(v * 60)} min` : `${v.toFixed(1)} h`) : '0', '#19c3b2');
+  chart('hsDist', 'Distance (km)', p => p.dist / 1000, v => v ? v.toFixed(1) : '0', '#7ec8ff');
+  chart('hsEff', 'Effort points', p => p.eff, v => String(Math.round(v)), '#f2b33d');
+  const tot = P.reduce((a, p) => ({ secs: a.secs + p.secs, dist: a.dist + p.dist, eff: a.eff + p.eff, n: a.n + p.n }), { secs: 0, dist: 0, eff: 0, n: 0 });
+  $('hsTotal').textContent = `Last 12 ${histMode}s: ${tot.n} workouts, ${hrs(tot.secs)}, ${(tot.dist / 1000).toFixed(1)} km, ${tot.eff} effort points. Tap a bar to see that ${histMode}.`;
+}
+$('hsMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; histMode = b.dataset.mode; histSel = null; renderHistory(); });
+$('histBody').addEventListener('click', e => { const b = e.target.closest('.hb'); if (!b) return; histSel = +b.dataset.i; renderHistory(); });
+$('bHistory').addEventListener('click', () => { histSel = null; renderHistory(); $('historyPanel').hidden = false; });
+$('bHistoryClose').addEventListener('click', () => { $('historyPanel').hidden = true; });
+
 function pills() {
   const r = $('pRower'), h = $('pHr');
   const rOn = demoTimer || (rowerDev && rowerDev.gatt && rowerDev.gatt.connected), rWait = !rOn && rowerDev;
@@ -1681,7 +1771,7 @@ async function checkUpdate() {
     if (b && b !== BUILD) { updReady = true; newBuild = b; applyUpdate(); }
   } catch (e) {}
 }
-const panelOpen = () => ['planPanel', 'logPanel', 'histPanel', 'coachPanel', 'weekPanel', 'pbPanel', 'hrPanel'].some(id => !$(id).hidden);
+const panelOpen = () => ['historyPanel', 'planPanel', 'logPanel', 'histPanel', 'coachPanel', 'weekPanel', 'pbPanel', 'hrPanel'].some(id => !$(id).hidden);
 function applyUpdate() {
   if (!updReady) return;
   let tried = ''; try { tried = sessionStorage.getItem('rl.reloadFor') || ''; } catch (e) {}
