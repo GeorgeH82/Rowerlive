@@ -478,21 +478,24 @@ async function setResistance(level) {
 // Two charts sharing one time axis (never two y-scales on one chart).
 const CH = { band: '#19c3b2', line: '#ffffff', res: '#f2b33d', grid: '#1d3f4b', ink: '#eaf6f6', mute: '#8fb0b6' };
 function niceStep(total) { return [60, 120, 300, 600, 900, 1200, 1800, 3600].find(s => total / s <= 7) || 3600; }
-function drawChart(box, plan, samples, now) {
+function drawChart(box, plan, samples, now, span) {
   const svg = box.querySelector('svg'), W = svg.clientWidth, H = svg.clientHeight;
   if (!W || !H) return;
   const steps = plan ? plan.steps : [];
   const last = samples.length ? samples[samples.length - 1][0] : 0;
   const total = steps.length ? steps.reduce((a, s) => a + s.secs, 0) : Math.max(60, last, now || 0);
-  let lo = Infinity, hi = -Infinity;
-  steps.forEach(s => { lo = Math.min(lo, s.spm[0]); hi = Math.max(hi, s.spm[1]); });
-  samples.forEach(p => { if (p[1] != null) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); } });
+  // Visible window: with span set (live view), show a few minutes behind "now" and the rest ahead, moving along.
+  let from = 0, to = total;
+  if (span && total > span) { from = Math.max(0, Math.min((now || 0) - span / 4, total - span)); to = from + span; }
+  let lo = Infinity, hi = -Infinity, t9 = 0;
+  steps.forEach(s => { if (t9 + s.secs > from && t9 < to) { lo = Math.min(lo, s.spm[0]); hi = Math.max(hi, s.spm[1]); } t9 += s.secs; });
+  samples.forEach(p => { if (p[1] && p[0] >= from && p[0] <= to) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); } });
   if (!isFinite(lo)) { lo = 16; hi = 32; }
   lo = Math.max(0, Math.floor((lo - 2) / 4) * 4); hi = Math.ceil((hi + 2) / 4) * 4;
   const narrow = W < 520, padL = 34, padR = 10, padT = 24, gap = 34, axisH = 20;
   const resH = steps.length ? Math.max(44, Math.round(H * .22)) : 0;
   const rateH = H - padT - axisH - (steps.length ? gap + resH : 0);
-  const x = t => padL + Math.min(t, total) / total * (W - padL - padR);
+  const x = t => padL + (Math.max(from, Math.min(t, to)) - from) / (to - from) * (W - padL - padR);
   const yR = v => padT + (hi - v) / (hi - lo) * rateH;
   const top2 = padT + rateH + gap, yS = v => top2 + (16 - v) / 15 * resH;
   let o = '';
@@ -512,27 +515,28 @@ function drawChart(box, plan, samples, now) {
   });
   // Actual stroke rate line (gaps where no data)
   let d = '', pen = false;
-  samples.forEach(p => { if (p[1] == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(p[0]).toFixed(1)},${yR(p[1]).toFixed(1)}`; pen = true; });
+  samples.forEach(p => { if (!p[1] || p[0] < from || p[0] > to) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(p[0]).toFixed(1)},${yR(p[1]).toFixed(1)}`; pen = true; });
   if (d) o += `<path d="${d}" fill="none" stroke="${CH.line}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   // Resistance chart (planned), step line with light fill
   if (steps.length) {
     o += `<text x="${padL}" y="${top2 - 10}" fill="${CH.ink}" font-size="13" font-weight="600">Resistance (1–16)</text>`;
     [1, 8, 16].forEach(v => { o += `<line x1="${padL}" x2="${W - padR}" y1="${yS(v)}" y2="${yS(v)}" stroke="${CH.grid}"/><text x="${padL - 6}" y="${yS(v) + 4}" fill="${CH.mute}" font-size="11" text-anchor="end">${v}</text>`; });
     let rp = '', t = 0;
-    steps.forEach((s, i) => { rp += `${i ? 'L' : 'M'}${x(t)},${yS(s.res)}L${x(t + s.secs)},${yS(s.res)}`; t += s.secs; });
-    o += `<path d="${rp}L${x(total)},${yS(1)}L${x(0)},${yS(1)}Z" fill="${CH.res}" opacity=".15"/><path d="${rp}" fill="none" stroke="${CH.res}" stroke-width="2"/>`;
+    steps.forEach(s => { if (t + s.secs > from && t < to) rp += `${rp ? 'L' : 'M'}${x(t)},${yS(s.res)}L${x(t + s.secs)},${yS(s.res)}`; t += s.secs; });
+    o += `<path d="${rp}L${x(to)},${yS(1)}L${x(from)},${yS(1)}Z" fill="${CH.res}" opacity=".15"/><path d="${rp}" fill="none" stroke="${CH.res}" stroke-width="2"/>`;
   }
   // Time axis
-  const bottom = H - axisH, st = niceStep(total);
-  for (let t = 0; t <= total; t += st) o += `<text x="${x(t)}" y="${bottom + 15}" fill="${CH.mute}" font-size="11" text-anchor="${t === 0 ? 'start' : 'middle'}">${t ? clock(t) : '0:00'}</text>`;
+  const bottom = H - axisH, st = niceStep(to - from);
+  for (let t = Math.ceil(from / st) * st; t <= to; t += st) o += `<text x="${x(t)}" y="${bottom + 15}" fill="${CH.mute}" font-size="11" text-anchor="${t === from ? 'start' : t === to ? 'end' : 'middle'}">${t ? clock(t) : '0:00'}</text>`;
+  if (from > 0) o += `<text x="${W - padR}" y="14" fill="${CH.mute}" font-size="12" text-anchor="end">Showing ${clock(Math.round(from))}–${clock(Math.round(to))} of ${clock(total)}</text>`;
   // Now marker
-  if (now != null && now <= total) o += `<line x1="${x(now)}" x2="${x(now)}" y1="${padT - 4}" y2="${bottom}" stroke="${CH.ink}" stroke-width="1.5" stroke-dasharray="3 3"/>`;
+  if (now != null && now >= from && now <= to) o += `<line x1="${x(now)}" x2="${x(now)}" y1="${padT - 4}" y2="${bottom}" stroke="${CH.ink}" stroke-width="1.5" stroke-dasharray="3 3"/>`;
   // Crosshair (hover / touch)
   const ht = box._hoverT;
   if (ht != null) o += `<line x1="${x(ht)}" x2="${x(ht)}" y1="${padT - 4}" y2="${bottom}" stroke="${CH.mute}"/>`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.innerHTML = o;
-  box._geo = { padL, padR, W, total, plan: plan || { steps }, samples };
+  box._geo = { padL, padR, W, total, from, to, plan: plan || { steps }, samples };
   tip(box);
 }
 function tip(box) {
@@ -546,12 +550,12 @@ function tip(box) {
   if (best && Math.abs(best[0] - t) < 30) row(best[1] != null ? `${rate(best[1])} spm` : '--', 'you');
   if (s) { row(`${s.spm[0]}–${s.spm[1]} spm`, `target · ${s.name}`); row(`${s.res}`, 'resistance'); }
   el.hidden = false;
-  const px = g.padL + t / g.total * (g.W - g.padL - g.padR);
+  const px = g.padL + (t - g.from) / (g.to - g.from) * (g.W - g.padL - g.padR);
   el.style.left = `${8 + Math.min(Math.max(px + 10, 0), g.W - el.offsetWidth - 4)}px`;
 }
 function wireChart(box, redraw) {
   const move = e => { const g = box._geo; if (!g) return; const r = box.querySelector('svg').getBoundingClientRect();
-    box._hoverT = Math.max(0, Math.min(g.total, (e.clientX - r.left - g.padL) / (g.W - g.padL - g.padR) * g.total)); redraw(); };
+    box._hoverT = Math.max(g.from, Math.min(g.to, g.from + (e.clientX - r.left - g.padL) / (g.W - g.padL - g.padR) * (g.to - g.from))); redraw(); };
   box.addEventListener('pointermove', move);
   box.addEventListener('pointerdown', move);
   box.addEventListener('pointerleave', () => { box._hoverT = null; redraw(); });
@@ -561,7 +565,8 @@ function wireChart(box, redraw) {
 // Live chart view
 let viewChart = true;
 try { viewChart = localStorage.getItem('rowerlive.view') !== 'numbers'; } catch (e) {}
-const liveRedraw = () => { if (w) drawChart($('liveChart'), w.plan, w.samples || [], w.running ? summary().secs : null); };
+const LIVE_SPAN = 20 * 60; // live chart shows 20 minutes: 5 behind, 15 ahead
+const liveRedraw = () => { if (w) drawChart($('liveChart'), w.plan, w.samples || [], w.running ? summary().secs : null, w.running ? LIVE_SPAN : 0); };
 const liveRo = wireChart($('liveChart'), liveRedraw);
 function applyView() {
   const on = !!(w && viewChart);
