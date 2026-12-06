@@ -432,7 +432,7 @@ function showActions(text, actions) {
 }
 function offerResume() {
   let c = null; try { c = JSON.parse(localStorage.getItem(CURKEY)); } catch (e) {}
-  if (!c || !c.running || !c.savedAt || Date.now() - c.savedAt > 6 * 3600e3) { clearCurrent(); return; }
+  if (!c || !c.running || !c.savedAt || Date.now() - c.savedAt > 6 * 3600e3) { clearCurrent(); return false; }
   const done = (() => { const ww = w; w = { ...c, endedAt: c.savedAt }; const s = summary(); w = ww; return s; })();
   showActions(`You have an unfinished ${c.plan ? c.plan.title : 'free row'} from ${new Date(c.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${clock(done.secs)}, ${done.dist} m).`, [
     ['Resume it', () => { w = c; if (!w.pausedAt) w.pausedMs = (w.pausedMs || 0) + (Date.now() - c.savedAt); w.last = {}; lastStep = -1; keepAwake(); render(); }, true],
@@ -482,8 +482,26 @@ $('logBody').addEventListener('click', e => {
   if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again'; return; }
   const log = loadLog(); log.splice(+i, 1); saveLog(log); renderLog();
 });
-$('bLog').addEventListener('click', () => { renderLog(); $('logPanel').hidden = false; });
-const logNote = (t) => { $('logNote').textContent = t || ''; };
+$('bLog').addEventListener('click', () => { renderLog(); $('logPanel').hidden = false;
+  const last = +(localStorage.getItem(BAKKEY) || 0); logNote(last ? `Last backup: ${when(last)}. I'll remind you once a month.` : "No backup yet. Tap Back up, then Save to Files. I'll remind you once a month."); });
+const logNote = (t, ok) => { $('logNote').textContent = t || ''; if ($('logPanel').hidden && t) showMsg(t, ok); };
+// Monthly backup reminder: one tap on "Back up now" when it's due.
+const BAKKEY = 'rowerlive.lastBackup', SNZKEY = 'rowerlive.backupSnooze';
+const backedUp = () => { try { localStorage.setItem(BAKKEY, String(Date.now())); localStorage.removeItem(SNZKEY); } catch (e) {} };
+function backupDue() {
+  const log = loadLog(); if (!log.length) return false;
+  const last = +(localStorage.getItem(BAKKEY) || 0), snooze = +(localStorage.getItem(SNZKEY) || 0), now = Date.now();
+  if (snooze > now) return false;
+  return last ? now - last > 30 * 864e5 : (log.length >= 5 || now - log[log.length - 1].date > 7 * 864e5);
+}
+function backupReminder() {
+  if (!backupDue() || (w && w.running)) return;
+  const last = +(localStorage.getItem(BAKKEY) || 0);
+  showActions(`Time for your monthly backup${last ? ` (last one ${new Date(last).toLocaleDateString([], { day: 'numeric', month: 'short' })})` : ''}. Tap Back up now, then Save to Files.`, [
+    ['Back up now', () => $('bBackup').click(), true],
+    ['Remind me in 3 days', () => { try { localStorage.setItem(SNZKEY, String(Date.now() + 3 * 864e5)); } catch (e) {} }],
+  ]);
+}
 // Backup: a JSON file of every workout, saved through the share sheet (Save to Files / iCloud) or as a download.
 $('bBackup').addEventListener('click', async () => {
   const log = loadLog(), d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -491,13 +509,13 @@ $('bBackup').addEventListener('click', async () => {
   const name = `rowerlive-backup-${stamp}.json`;
   try {
     const file = new File([json], name, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); logNote(`Backup of ${log.length} workouts ready. Choose Save to Files to keep it.`, true); return; }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); backedUp(); logNote(`Backup of ${log.length} workouts ready. Choose Save to Files to keep it.`, true); return; }
   } catch (e) { if (e && e.name === 'AbortError') return; }
   try {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = name;
-    document.body.append(a); a.click(); a.remove(); logNote(`Backup of ${log.length} workouts downloaded as ${name}.`, true); return;
+    document.body.append(a); a.click(); a.remove(); backedUp(); logNote(`Backup of ${log.length} workouts downloaded as ${name}.`, true); return;
   } catch (e) {}
-  try { await navigator.clipboard.writeText(json); logNote('Backup copied. Paste it into a note to keep it safe.', true); } catch (e) { logNote("This browser wouldn't let me save the backup."); }
+  try { await navigator.clipboard.writeText(json); backedUp(); logNote('Backup copied. Paste it into a note to keep it safe.', true); } catch (e) { logNote("This browser wouldn't let me save the backup."); }
 });
 $('bRestore').addEventListener('click', () => $('fRestore').click());
 $('fRestore').addEventListener('change', async e => {
@@ -1584,7 +1602,7 @@ setInterval(() => { pills(); if (w && w.running) render(); if (rowerDev && lastD
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (rowerDev || demoTimer)) keepAwake(); });
 render();
 autoConnect();
-offerResume();
+if (offerResume() === false) backupReminder();
 }
 </script>
 </body>
