@@ -17,11 +17,28 @@
 html,body{height:100%}
 body{height:100vh;height:100dvh}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
-header{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px max(2.5vw,14px)}
+header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:10px max(2.5vw,14px)}
+.brand{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;flex:1 1 320px;min-width:0}
+.conn{display:flex;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--mute);background:var(--panel);border:1px solid #23505e;border-radius:999px;padding:4px 10px;white-space:nowrap}
+.pill i{width:9px;height:9px;border-radius:50%;background:#4b6870}
+.pill.on{color:var(--ink)}.pill.on i{background:#3ee08f;box-shadow:0 0 0 3px rgba(62,224,143,.2)}
+.pill.wait i{background:#f2b33d}
+.btns{position:relative}
+button.soft{background:transparent;border-color:var(--teal);color:var(--teal)}
+#menu{position:absolute;right:0;top:calc(100% + 6px);z-index:8;background:#0b2f3a;border:1px solid #23505e;border-radius:14px;padding:6px;display:flex;flex-direction:column;min-width:240px;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+#menu[hidden]{display:none}
+#menu button{border:0;background:transparent;text-align:left;border-radius:10px}
+#menu button:hover,#menu button:focus-visible{background:var(--panel)}
+#count{position:fixed;inset:0;z-index:9;background:rgba(4,18,24,.92);display:grid;place-content:center;text-align:center;cursor:pointer}
+#count[hidden]{display:none}
+#countN{font:700 min(40vw,260px)/1 "Barlow Condensed",sans-serif;color:var(--teal)}
+.val.empty{color:#3d5f68}
+.mini .v.empty{color:#3d5f68}
 h1{font:700 28px/1.05 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.5px}
 #status{color:var(--mute);font-size:15px;flex:1 1 220px}
 #status.live{color:var(--teal)}
-.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 button{font:600 16px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid #23505e;background:var(--panel);color:var(--ink);cursor:pointer}
 button.primary{background:var(--teal);border-color:var(--teal);color:#04262a}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
@@ -92,6 +109,9 @@ button.go.on{background:var(--coral);border-color:var(--coral);color:#2a0a05}
 @media(max-width:600px){.strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
 #coachPanel{position:fixed;inset:0;background:var(--bg);z-index:7;overflow:auto;padding:16px max(3vw,16px) 28px}
 #coachPanel[hidden]{display:none}
+.done{background:linear-gradient(90deg,#0f4c44,#0b2f3a);border-radius:16px;padding:14px 18px;margin-bottom:12px;display:flex;flex-direction:column}
+.done b{font:700 34px/1.05 'Barlow Condensed',sans-serif;color:#7ef0c8}
+.done[hidden]{display:none}
 .cohead{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center;margin:14px 0 8px}
 #coRing{--p:0;width:132px;height:132px;border-radius:50%;background:conic-gradient(var(--teal) calc(var(--p)*1%),#1d3f4b 0);display:grid;place-items:center}
 #coRing>div{width:104px;height:104px;border-radius:50%;background:var(--bg);display:grid;place-items:center;text-align:center}
@@ -136,25 +156,31 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
 </head>
 <body>
 <header>
-  <h1>RowerLive</h1>
-  <div id="status">Not connected. Wake your rower's monitor, then tap Connect rower.</div>
+  <div class="brand"><h1>RowerLive</h1>
+    <div class="conn" aria-label="Connections"><span class="pill" id="pRower"><i></i><span>Rower</span></span><span class="pill" id="pHr"><i></i><span>Heart rate</span></span></div>
+    <div id="status">Not connected. Wake your rower's monitor, then tap Connect rower.</div></div>
   <div class="btns">
-    <button class="go" id="bStart">Start workout</button>
+    <button class="go" id="bStart">Free row</button>
     <button class="primary" id="bPlans">Workouts</button>
     <button id="bPause">Pause</button>
     <button id="bVoice">Voice on</button>
     <button id="bView">Show chart</button>
-    <button class="primary" id="bQuick" hidden>Reconnect</button>
-    <button class="primary" id="bConnect">Connect rower</button>
-    <button id="bAll">Show all devices</button>
-    <button id="bHr">Add heart strap</button>
-    <button id="bDemo">Demo</button>
-    <button id="bLog">Log</button>
-    <button id="bWeek">Week</button>
-    <button id="bReset">Reset</button>
-    <button id="bStop" hidden>Disconnect</button>
+    <button class="soft" id="bQuick" hidden>Reconnect</button>
+    <button class="soft" id="bConnect">Connect rower</button>
+    <button id="bMore" aria-haspopup="true" aria-expanded="false">More ▾</button>
+    <div id="menu" hidden role="menu">
+      <button id="bLog">Workout log</button>
+      <button id="bWeek">Weekly report</button>
+      <button id="bHr">Add heart strap</button>
+      <button id="bAll">Show all Bluetooth devices</button>
+      <button id="bDemo">Demo mode</button>
+      <button id="bReset">Reset numbers</button>
+      <button id="bStop" hidden>Disconnect</button>
+    </div>
   </div>
 </header>
+<div id="count" hidden aria-live="assertive"><div id="countN"></div><div class="sub" id="countSub">Tap to skip</div></div>
+<video id="awake" muted playsinline loop hidden src="data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMrbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAlV0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHNbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABeG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAThzdGJsAAAAuHN0c2QAAAAAAAAAAQAAAKhhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALmF2Y0MBQsAK/+EAFmdCwArZHsBEAAADAAQAAAMACDxImSABAAVoy4PLIAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAApAAAAKQAAAABhzdHRzAAAAAAAAAAEAAAACAABAAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAACAAAAAQAAABxzdHN6AAAAAAAAAAAAAAACAAAChgAAAAoAAAAUc3RjbwAAAAAAAAABAAADWwAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjAuMTYuMTAwAAAACGZyZWUAAAKYbWRhdAAAAnAGBf//bNxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjQgcjMxMDggMzFlMTlmOSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjMgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0zIGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDE6MHgxMTEgbWU9aGV4IHN1Ym1lPTcgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MSBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTEgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTIgdGhyZWFkcz0xIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1MCBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAOZYiEBb///w9FAAFPf4AAAAAGQZo4CvqA"></video>
 <div id="msg"></div>
 <section id="guide" hidden aria-live="polite">
   <div id="gTitle"></div>
@@ -190,6 +216,7 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
   <div class="chartbox" id="histChart"><svg role="img" aria-label="Stroke rate against target, and resistance, for this workout"></svg><div class="tip" hidden></div></div>
 </section>
 <section id="coachPanel" hidden aria-label="Coach report">
+  <div id="coDone" hidden class="done"><b>Workout complete</b><span>Nice work. Here's how it went.</span></div>
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 id="coTitle" style="font:700 26px/1.1 'Barlow Condensed',sans-serif;margin:0;flex:1"></h2><button class="primary" id="bCoachClose">Close</button></div>
   <div class="cohead"><div id="coRing"><div><div><div id="coScore">--</div><div class="sub" style="font-size:12px">out of 100</div></div></div></div>
     <div><div id="coGrade"></div><div class="sub" id="coSum" style="white-space:normal"></div></div></div>
@@ -265,14 +292,16 @@ function render() {
   $('dist').textContent = s ? s.dist : (m.dist ?? 0);
   $('distSub').textContent = s ? `${s.kcal} kcal` : (m.kcal != null ? `${m.kcal} kcal` : '');
   $('time').textContent = clock(s ? s.secs : m.time);
-  $('timeSub').textContent = s ? (!w.running ? 'workout finished' : w.pausedAt ? 'paused' : 'workout running') : (m.remaining != null ? `${clock(m.remaining)} left` : 'tap Start workout to count from zero');
+  $('timeSub').textContent = s ? (!w.running ? 'workout finished' : w.pausedAt ? 'paused' : 'workout running') : (m.remaining != null ? `${clock(m.remaining)} left` : 'tap Free row or Workouts to start');
   $('watts').textContent = m.watts ?? '--';
   $('wattsSub').textContent = s ? (s.avgWatts ? `workout avg ${s.avgWatts} W` : '')
     : [m.avgWatts != null ? `avg ${m.avgWatts} W` : '', m.resistance != null ? `resistance ${m.resistance}` : ''].filter(Boolean).join(' · ');
   const hr = strapHr ?? m.hr;
   $('hr').textContent = hr ?? '--';
   $('hrSub').textContent = [hrDev ? (hrDev.name || 'Heart strap') : '', s && s.hrMax ? `max ${s.hrMax}` : ''].filter(Boolean).join(' · ');
-  const b = $('bStart'); b.textContent = w && w.running ? 'Stop workout' : 'Start workout'; b.classList.toggle('on', !!(w && w.running));
+  const b = $('bStart'); b.textContent = w && w.running ? 'Stop workout' : 'Free row'; b.classList.toggle('on', !!(w && w.running));
+  for (const id of ['pace', 'rate', 'watts', 'hr', 'cPace', 'cRate', 'cWatts', 'cHr']) { const el = $(id); (el.closest('.val') || el).classList.toggle('empty', /^-/.test(el.textContent)); }
+  pills();
   document.body.classList.toggle('running', !!(w && w.running));
   document.body.classList.toggle('paused', !!(w && w.running && w.pausedAt));
   $('bPause').textContent = w && w.pausedAt ? 'Resume' : 'Pause';
@@ -352,7 +381,7 @@ function stopWorkout() {
   s.plan = w.plan ? { title: w.plan.title, type: TYPES.find(t => t.id === w.plan.type)?.name, minutes: w.plan.minutes, level: w.plan.level, steps: w.plan.steps } : null;
   const log = loadLog(); log.unshift(s);
   const ok = saveLog(log);
-  if (ok) setTimeout(() => showCoach(s), 600);
+  if (ok) { if (!w.plan) say('Workout saved. Well done.'); setTimeout(() => showCoach(s, true), 600); }
   showMsg(ok ? `Saved: ${s.dist} m in ${clock(s.secs)}${s.avgPace ? `, avg ${pace(s.avgPace)} /500m` : ''}. Tap Log to see all workouts.`
              : 'Workout finished, but this browser would not let me save it.', ok);
   render();
@@ -415,8 +444,18 @@ $('bCsv').addEventListener('click', async () => {
   catch (e) { $('bCsv').textContent = 'Copy not allowed here'; }
   setTimeout(() => { $('bCsv').textContent = 'Copy as spreadsheet text'; }, 2000);
 });
-$('bStart').addEventListener('click', () => (w && w.running ? stopWorkout() : startWorkout(null)));
+function countdown(go) {
+  const box = $('count'); let n = 3, done = false, tm;
+  const finish = () => { if (done) return; done = true; clearTimeout(tm); box.hidden = true; go(); };
+  const tick = () => { if (done) return; if (n === 0) { $('countN').textContent = 'Row!'; beep(2); tm = setTimeout(finish, 700); return; } $('countN').textContent = n; beep(1); say(String(n)); n--; tm = setTimeout(tick, 1000); };
+  box.onclick = finish; box.hidden = false; keepAwake(); tick();
+}
+$('bStart').addEventListener('click', () => (w && w.running ? stopWorkout() : countdown(() => startWorkout(null))));
 $('bPause').addEventListener('click', togglePause);
+const menu = $('menu');
+$('bMore').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; $('bMore').setAttribute('aria-expanded', String(!menu.hidden)); });
+menu.addEventListener('click', () => { menu.hidden = true; $('bMore').setAttribute('aria-expanded', 'false'); });
+document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== $('bMore')) { menu.hidden = true; $('bMore').setAttribute('aria-expanded', 'false'); } });
 // ---- Guided workouts: plan generator, picker and live guidance.
 // Resistance is on the Merach R15's 1–16 scale.
 const ZONES = {
@@ -560,7 +599,8 @@ $('pShift').addEventListener('input', e => { pick.shift = +e.target.value; rende
 $('bPlanClose').addEventListener('click', () => { $('planPanel').hidden = true; });
 $('bPlanGo').addEventListener('click', () => {
   $('planPanel').hidden = true;
-  startWorkout(makePlan(pick.type, pick.minutes, pick.level, pick.shift || 0));
+  const plan = makePlan(pick.type, pick.minutes, pick.level, pick.shift || 0);
+  countdown(() => startWorkout(plan));
 });
 
 // ---- Live guidance
@@ -841,8 +881,9 @@ function coach(r, log) {
   if (!tips.length) tips.push('Keep the same settings next time and aim to beat today\'s average power.');
   return { score, grade, notes, tips, cmp, n: sim.length, a };
 }
-function showCoach(r) {
+function showCoach(r, fresh) {
   const log = loadLog(), c = coach(r, log);
+  $('coDone').hidden = !fresh;
   $('coTitle').textContent = `${r.name || 'Free row'} · ${when(r.date)}`;
   $('coScore').textContent = c.score; $('coGrade').textContent = c.grade;
   $('coRing').style.setProperty('--p', c.score);
@@ -948,6 +989,13 @@ try { const lw = monday(Date.now()) - 7 * DAY; if (+(localStorage.getItem('rower
 
 
 
+function pills() {
+  const r = $('pRower'), h = $('pHr');
+  const rOn = demoTimer || (rowerDev && rowerDev.gatt && rowerDev.gatt.connected), rWait = !rOn && rowerDev;
+  r.className = 'pill' + (rOn ? ' on' : rWait ? ' wait' : ''); r.lastChild.textContent = demoTimer ? 'Demo' : rOn ? (rowerDev.name || 'Rower') : rWait ? 'Looking for rower' : 'Rower';
+  const hv = strapHr ?? m.hr, hOn = !!(hv && (hrDev ? hrDev.gatt.connected : rOn));
+  h.className = 'pill' + (hOn ? ' on' : hrDev ? ' wait' : ''); h.lastChild.textContent = hOn ? `Heart rate ${hrDev ? '· ' + (hrDev.name || 'strap') : '· rower'}` : hrDev ? 'Looking for strap' : 'Heart rate';
+}
 function setStatus(text, live) { const s = $('status'); s.textContent = text; s.className = live ? 'live' : ''; }
 function showMsg(text, ok) { const el = $('msg'); el.textContent = text || ''; el.className = ok ? 'ok' : ''; }
 
@@ -981,7 +1029,10 @@ function parseRower(dv) {
 }
 function parseHr(dv) { const f = dv.getUint8(0); return (f & 1) ? dv.getUint16(1, true) : dv.getUint8(1); }
 
-async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) {} }
+async function keepAwake() {
+  try { if (navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); return; } } catch (e) {}
+  try { await $('awake').play(); } catch (e) {} // fallback: a playing (silent, hidden) video keeps iPad screens on
+}
 
 function needBluetooth() {
   if (navigator.bluetooth) return true;
@@ -1104,7 +1155,7 @@ $('bQuick').addEventListener('click', async () => {
 function disconnect() {
   const r = rowerDev, h = hrDev; rowerDev = null; hrDev = null; strapHr = null;
   try { r?.gatt.disconnect(); } catch (e) {} try { h?.gatt.disconnect(); } catch (e) {}
-  stopDemo(); wakeLock?.release?.(); wakeLock = null;
+  stopDemo(); wakeLock?.release?.(); wakeLock = null; try { $('awake').pause(); } catch (e) {}
   $('bStop').hidden = true; document.body.classList.remove('connected'); setStatus('Not connected.'); render(); updateQuick();
 }
 
@@ -1127,7 +1178,7 @@ $('bHr').addEventListener('click', connectHr);
 $('bDemo').addEventListener('click', startDemo);
 $('bReset').addEventListener('click', () => { if (w && w.running) { showMsg('Stop the workout first.'); return; } m = {}; w = null; clearCurrent(); demoT0 = Date.now(); showMsg(''); render(); });
 $('bStop').addEventListener('click', disconnect);
-setInterval(() => { if (w && w.running) render(); if (rowerDev && lastData) setStatus(Date.now() - lastData < 5000 ? `Live from ${rowerDev.name || 'rower'}` : 'Connected, waiting for data. Start rowing.', Date.now() - lastData < 5000); }, 1000);
+setInterval(() => { pills(); if (w && w.running) render(); if (rowerDev && lastData) setStatus(Date.now() - lastData < 5000 ? `Live from ${rowerDev.name || 'rower'}` : 'Connected, waiting for data. Start rowing.', Date.now() - lastData < 5000); }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (rowerDev || demoTimer)) keepAwake(); });
 render();
 autoConnect();
