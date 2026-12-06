@@ -123,6 +123,14 @@ button.go.on{background:var(--coral);border-color:var(--coral);color:#2a0a05}
 .cobox ul{margin:0;padding-left:18px}.cobox li{margin:6px 0}
 td.up{color:#7ef0c8}td.down{color:#ffb35c}
 @media(max-width:700px){.cocols{grid-template-columns:minmax(0,1fr)}}
+#pbPanel{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;padding:16px max(3vw,16px) 28px}
+#pbPanel[hidden]{display:none}
+#pbBody{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+#pbBody .v{font-size:clamp(26px,3.4vw,40px)}#pbBody .sub{font-size:13px;white-space:normal}
+@media(max-width:600px){#pbBody{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pbnew{background:linear-gradient(90deg,#4a3410,#0e2a35);border-radius:16px;padding:12px 18px;margin-top:14px}
+.pbnew h3{color:#ffd27a!important}
+.tile.fast .val,.mini.fast .v{color:#7ec8ff}.tile.slow .val,.mini.slow .v{color:#ffb35c}.tile.pok .val,.mini.pok .v{color:#7ef0c8}
 #weekPanel{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;padding:16px max(3vw,16px) 28px}
 #weekPanel[hidden]{display:none}
 #wkStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
@@ -171,6 +179,7 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
     <div id="menu" hidden role="menu">
       <button id="bLog">Workout log</button>
       <button id="bWeek">Weekly report</button>
+      <button id="bPBs">Personal bests</button>
       <button id="bHr">Add heart strap</button>
       <button id="bAll">Show all Bluetooth devices</button>
       <button id="bDemo">Demo mode</button>
@@ -224,6 +233,7 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
     <div class="cobox"><h3>How it went</h3><ul id="coNotes"></ul></div>
     <div class="cobox"><h3>Coach's tips</h3><ul id="coTips"></ul></div>
   </div>
+  <div class="pbnew" id="coPB" hidden><h3>New personal bests</h3><ul id="coPBList"></ul></div>
   <div class="cobox" style="margin-top:14px"><h3>Compared with similar workouts</h3>
     <div class="scroll"><table><thead><tr><th>Measure</th><th>Today</th><th>Last time</th><th>Recent average</th><th>vs last time</th></tr></thead><tbody id="coCmp"></tbody></table></div>
     <p class="sub" id="coCmpNote" style="white-space:normal"></p></div>
@@ -242,6 +252,11 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
   </div>
   <div class="cobox" style="margin-top:14px"><h3>Suggested for next week</h3><ul id="wkPlan"></ul><p class="sub" style="white-space:normal">Pick these in Workouts. The plan adapts to how this week went.</p></div>
 </section>
+<section id="pbPanel" hidden aria-label="Personal bests">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Personal bests</h2><button class="primary" id="bPbClose">Close</button></div>
+  <div id="pbBody"></div>
+  <p class="sub" style="white-space:normal">Fastest distances and most metres in a time are found anywhere inside a workout, so a 5k row can set your 2k best. They count from workouts recorded after today's update.</p>
+</section>
 <section id="planPanel" hidden aria-label="Choose a workout">
   <div class="top" style="display:flex;gap:12px;align-items:center"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Choose a workout</h2><button id="bPlanClose">Close</button></div>
   <div id="pRecentWrap"><h3>Your last workouts</h3><div class="cards" id="pRecent"></div></div>
@@ -254,7 +269,8 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
   <p class="sub" style="white-space:normal">Moves every stroke rate target up or down. Saved for all future workouts, and you can change it any time.</p>
   <div id="pTitle"></div>
   <div class="profile" id="pProfile"></div>
-  <div class="scroll"><table><thead><tr><th>Starts</th><th>Step</th><th>Length</th><th>Stroke rate</th><th>Resistance</th></tr></thead><tbody id="pSteps"></tbody></table></div>
+  <div class="scroll"><table><thead><tr><th>Starts</th><th>Step</th><th>Length</th><th>Stroke rate</th><th>Pace /500m</th><th>Resistance</th></tr></thead><tbody id="pSteps"></tbody></table></div>
+  <p class="sub" id="pPaceNote" style="white-space:normal"></p>
   <p class="sub" style="white-space:normal">Resistance is on your rower's 1 to 16 scale. Turn the knob when the screen asks; the app tells you at each step.</p>
   <div class="planbar"><button class="go" id="bPlanGo">Start this workout</button></div>
 </section>
@@ -306,11 +322,12 @@ function render() {
   document.body.classList.toggle('paused', !!(w && w.running && w.pausedAt));
   $('bPause').textContent = w && w.pausedAt ? 'Resume' : 'Pause';
   if (w && w.running && Date.now() - (w.savedAt || 0) > 5000) saveCurrent();
-  if (w && w.running && !w.pausedAt && s.secs !== w.lastS) { (w.samples ||= []).push([s.secs, m.rate ?? null, m.watts ?? null, strapHr ?? m.hr ?? null]); w.lastS = s.secs; }
+  if (w && w.running && !w.pausedAt && s.secs !== w.lastS) { (w.samples ||= []).push([s.secs, m.rate ?? null, m.watts ?? null, strapHr ?? m.hr ?? null, w.dist]); w.lastS = s.secs; }
   guide(s ? s.secs : 0);
   $('cPace').textContent = $('pace').textContent; $('cRate').textContent = $('rate').textContent; $('cDist').textContent = $('dist').textContent;
   $('cTime').textContent = $('time').textContent; $('cWatts').textContent = $('watts').textContent; $('cHr').textContent = $('hr').textContent;
   const rt = $('rate').closest('.tile').classList; $('cRateBox').className = 'mini' + ['ok', 'low', 'high'].filter(c => rt.contains(c)).map(c => ' ' + c).join('');
+  const ptc = $('pace').closest('.tile').classList; $('cPace').parentElement.className = 'mini' + ['fast', 'slow', 'pok'].filter(c => ptc.contains(c)).map(c => ' ' + c).join('');
   applyView();
 }
 
@@ -574,15 +591,16 @@ function renderRecent() {
 function renderPicker() {
   renderRecent();
   pick.shift = pick.shift || 0;
-  const plan = makePlan(pick.type, pick.minutes, pick.level, pick.shift);
+  const plan = addPace(makePlan(pick.type, pick.minutes, pick.level, pick.shift), paceBase(loadLog()));
   $('pMin').value = pick.minutes; $('pMinVal').textContent = fmtLen(pick.minutes);
   $('pShift').value = pick.shift; $('pShiftVal').textContent = shiftText(pick.shift);
   $('pTypes').innerHTML = TYPES.map(t => `<button class="card${t.id === pick.type ? ' sel' : ''}" data-type="${t.id}"><b>${esc(t.name)}</b><span>${esc(t.blurb)}</span></button>`).join('');
   $('pLvl').innerHTML = LEVELS.map((x, i) => `<button class="chip${i === pick.level ? ' sel' : ''}" data-lvl="${i}">${x}</button>`).join('');
   $('pTitle').textContent = plan.title;
+  $('pPaceNote').textContent = plan.paceBase ? `Pace targets come from your recent rows (your typical pace is ${pace(plan.paceBase)} /500m) and update as you get fitter.` : 'Pace targets appear after two workouts of 10 minutes or more.';
   $('pProfile').innerHTML = profileHtml(plan);
   let t = 0;
-  $('pSteps').innerHTML = plan.steps.map(s => { const r = `<tr><td>${clock(t)}</td><td><i style="background:${ZONES[s.zone].col}"></i>${esc(s.name)}</td><td>${fmtMin(s.secs)}</td><td>${s.spm[0]}–${s.spm[1]} spm</td><td>${s.res} / 16</td></tr>`; t += s.secs; return r; }).join('');
+  $('pSteps').innerHTML = plan.steps.map(s => { const r = `<tr><td>${clock(t)}</td><td><i style="background:${ZONES[s.zone].col}"></i>${esc(s.name)}</td><td>${fmtMin(s.secs)}</td><td>${s.spm[0]}–${s.spm[1]} spm</td><td>${s.pace ? `${pace(s.pace[0])}–${pace(s.pace[1])}` : '--'}</td><td>${s.res} / 16</td></tr>`; t += s.secs; return r; }).join('');
   try { localStorage.setItem(PREFKEY, JSON.stringify(pick)); } catch (e) {}
 }
 $('planPanel').addEventListener('click', e => {
@@ -599,7 +617,7 @@ $('pShift').addEventListener('input', e => { pick.shift = +e.target.value; rende
 $('bPlanClose').addEventListener('click', () => { $('planPanel').hidden = true; });
 $('bPlanGo').addEventListener('click', () => {
   $('planPanel').hidden = true;
-  const plan = makePlan(pick.type, pick.minutes, pick.level, pick.shift || 0);
+  const plan = addPace(makePlan(pick.type, pick.minutes, pick.level, pick.shift || 0), paceBase(loadLog()));
   countdown(() => startWorkout(plan));
 });
 
@@ -620,7 +638,7 @@ function say(text) {
   if (!voiceOn) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; speechSynthesis.speak(u); } catch (e) {}
 }
-const spoken = s => `${s.name}, ${s.secs >= 60 && !(s.secs % 60) ? `${s.secs / 60} minute${s.secs > 60 ? 's' : ''}` : `${s.secs} seconds`}. Rate ${s.spm[0]} to ${s.spm[1]}. Resistance ${s.res}.`;
+const spoken = s => `${s.name}, ${s.secs >= 60 && !(s.secs % 60) ? `${s.secs / 60} minute${s.secs > 60 ? 's' : ''}` : `${s.secs} seconds`}. Rate ${s.spm[0]} to ${s.spm[1]}.${s.pace ? ` Pace ${Math.floor(s.pace[1] / 60)} ${String(s.pace[1] % 60).padStart(2, '0')}.` : ''} Resistance ${s.res}.`;
 function stepAt(plan, secs) {
   let t = 0;
   for (let i = 0; i < plan.steps.length; i++) { if (secs < t + plan.steps[i].secs) return { i, left: t + plan.steps[i].secs - secs }; t += plan.steps[i].secs; }
@@ -643,7 +661,7 @@ function guide(secs) {
   if (w.running && !w.pausedAt && left === 4 && next) beep(1);
   $('gName').textContent = s.name;
   $('gName').style.color = ZONES[s.zone].col;
-  $('gTarget').textContent = `Rate ${s.spm[0]}–${s.spm[1]} spm · Resistance ${s.res} / 16${autoRes ? ' (set for you)' : ''}`;
+  $('gTarget').textContent = `Rate ${s.spm[0]}–${s.spm[1]} spm${s.pace ? ` · Pace ${pace(s.pace[0])}–${pace(s.pace[1])}` : ''} · Resistance ${s.res} / 16${autoRes ? ' (set for you)' : ''}`;
   $('gLeft').textContent = !w.running ? 'Done' : w.pausedAt ? 'Paused' : clock(left);
   $('gNext').textContent = next ? `Next: ${next.name} · ${fmtMin(next.secs)} · ${next.spm[0]}–${next.spm[1]} spm · res ${next.res}` : 'Last step';
   $('gTitle').textContent = `${plan.title} · step ${Math.min(i + 1, plan.steps.length)} of ${plan.steps.length}`;
@@ -655,6 +673,12 @@ function guide(secs) {
     const cls = r < s.spm[0] - .5 ? 'low' : r > s.spm[1] + .5 ? 'high' : 'ok';
     tile.classList.add(cls);
     $('rateSub').textContent = `target ${s.spm[0]}–${s.spm[1]} · ${cls === 'low' ? 'speed up' : cls === 'high' ? 'slow down' : 'on target'}`;
+  }
+  const pt = $('pace').closest('.tile'); pt.classList.remove('fast', 'slow', 'pok');
+  if (w.running && s.pace && m.pace) {
+    const pc = m.pace > s.pace[1] + 2 ? 'slow' : m.pace < s.pace[0] - 2 ? 'fast' : 'pok';
+    pt.classList.add(pc);
+    $('paceSub').textContent = `target ${pace(s.pace[0])}–${pace(s.pace[1])} · ${pc === 'slow' ? 'push a bit harder' : pc === 'fast' ? 'ease off a little' : 'on pace'}`;
   }
 }
 $('bVoice').addEventListener('click', () => {
@@ -867,7 +891,7 @@ function coach(r, log) {
     if (a.fade < -10) { notes.push(`Your power dropped ${Math.abs(Math.round(a.fade))}% from the first hard piece to the last.`); tips.push('Start the first hard piece a little easier so you can hold power to the end.'); }
     else if (a.fade > -3) notes.push(`You held your power through every hard piece${Math.round(a.fade) ? ` (${pct(a.fade)} first to last)` : ''}. Great pacing.`);
   }
-  if (a.recovery != null) notes.push(`During recovery, your heart rate came down by about ${Math.round(a.recovery)} bpm on average.`);
+  if (a.recovery != null && a.recovery >= 3) notes.push(`During recovery, your heart rate came down by about ${Math.round(a.recovery)} bpm on average.`);
   if (a.drift != null) {
     if (a.drift > 8) { notes.push(`Your heart worked ${Math.round(a.drift)}% harder for the same power in the second half.`); tips.push('That much heart-rate drift usually means the pace was a bit ambitious, or you need water and fuel. Try the next endurance session one notch easier.'); }
     else notes.push(`Your heart rate stayed steady for the same power in the second half${Math.round(a.drift) ? ` (${pct(a.drift)} drift)` : ''}. That's a good sign of endurance.`);
@@ -890,6 +914,10 @@ function showCoach(r, fresh) {
   $('coSum').textContent = `${clock(r.secs)} · ${r.dist} m · avg ${pace(r.avgPace)} /500m · avg ${r.avgWatts ?? '--'} W${c.a.avgHr ? ` · avg HR ${Math.round(c.a.avgHr)}` : ''}`;
   const ul = (el, items) => { el.replaceChildren(...items.map(t => { const li = document.createElement('li'); li.textContent = t; return li; })); };
   ul($('coNotes'), c.notes); ul($('coTips'), c.tips);
+  const pbs = newPBs(r, log);
+  $('coPB').hidden = !pbs.length;
+  ul($('coPBList'), pbs.map(p => `${p.d.label}: ${p.d.fmt(p.v)}${p.was != null ? ` (was ${p.d.fmt(p.was)})` : ''}`));
+  if (fresh && pbs.length) setTimeout(() => say(`New personal best${pbs.length > 1 ? 's' : ''}! ${pbs[0].d.label}.`), 1500);
   const rows = [['Average pace /500m', 'pace'], ['Average power', 'watts'], ['Metres per minute', 'dist'], ['Power per heartbeat', 'wpb'], ['Average heart rate', 'hr']];
   const tb = $('coCmp'); tb.replaceChildren();
   rows.forEach(([label, k]) => {
@@ -906,6 +934,81 @@ function showCoach(r, fresh) {
   $('coachPanel').hidden = false;
 }
 $('bCoachClose').addEventListener('click', () => { $('coachPanel').hidden = true; });
+// ---- Personal bests (from the log; distance efforts need workouts recorded with distance samples)
+const PB_DIST = [[500, '500 m'], [1000, '1,000 m'], [2000, '2,000 m'], [5000, '5,000 m'], [10000, '10,000 m']];
+const PB_TIME = [[1800, '30 minutes'], [3600, '60 minutes']];
+function bestTimeFor(S, D) { // fastest time to cover D metres; samples carry distance at p[4]
+  const pts = S.filter(p => p[4] != null); let best = null, j = 0;
+  for (let i = 0; i < pts.length; i++) {
+    while (j < pts.length && pts[j][4] - pts[i][4] < D) j++;
+    if (j >= pts.length) break;
+    const a = pts[j - 1], b = pts[j], need = D - (a[4] - pts[i][4]), seg = b[4] - a[4];
+    const t = (a[0] - pts[i][0]) + (seg > 0 ? (b[0] - a[0]) * need / seg : 0);
+    if (t > 0 && (best == null || t < best)) best = t;
+  }
+  return best;
+}
+function bestDistIn(S, T) { // most metres within T seconds
+  const pts = S.filter(p => p[4] != null); let best = null, j = 0;
+  if (!pts.length || pts[pts.length - 1][0] - pts[0][0] < T - 10) return null;
+  for (let i = 0; i < pts.length; i++) {
+    while (j + 1 < pts.length && pts[j + 1][0] - pts[i][0] <= T) j++;
+    if (pts[j][0] - pts[i][0] >= T - 10) { const d = pts[j][4] - pts[i][4]; if (best == null || d > best) best = d; }
+  }
+  return best;
+}
+function effortsOf(r) {
+  const S = r.samples || [], e = {};
+  PB_DIST.forEach(([d]) => { if (r.dist >= d) { const t = bestTimeFor(S, d); if (t) e['d' + d] = Math.round(t); else if (Math.abs(r.dist - d) <= d * .02) e['d' + d] = r.secs; } });
+  PB_TIME.forEach(([t]) => { const d = bestDistIn(S, t); if (d) e['t' + t] = d; else if (Math.abs(r.secs - t) <= 30) e['t' + t] = r.dist; });
+  e.longest = r.dist; e.longtime = r.secs;
+  if (r.secs >= 600 && r.avgWatts) e.watts = r.avgWatts;
+  return e;
+}
+const PB_DEFS = [
+  ...PB_DIST.map(([d, l]) => ({ k: 'd' + d, label: `Fastest ${l}`, better: 'lower', fmt: v => clock(v) })),
+  ...PB_TIME.map(([t, l]) => ({ k: 't' + t, label: `Most metres in ${l}`, better: 'higher', fmt: v => `${v.toLocaleString()} m` })),
+  { k: 'longest', label: 'Longest row', better: 'higher', fmt: v => `${v.toLocaleString()} m` },
+  { k: 'longtime', label: 'Longest time', better: 'higher', fmt: v => clock(v) },
+  { k: 'watts', label: 'Best average power (10 min+)', better: 'higher', fmt: v => `${v} W` },
+];
+function bestsOf(list) {
+  const b = {};
+  list.forEach(r => { const e = effortsOf(r); PB_DEFS.forEach(d => { const v = e[d.k]; if (v == null) return;
+    if (!b[d.k] || (d.better === 'lower' ? v < b[d.k].v : v > b[d.k].v)) b[d.k] = { v, r }; }); });
+  return b;
+}
+function newPBs(r, log) {
+  const before = bestsOf(log.filter(x => x.date < r.date)), e = effortsOf(r), out = [];
+  PB_DEFS.forEach(d => { const v = e[d.k]; if (v == null) return; const o = before[d.k];
+    if (!o || (d.better === 'lower' ? v < o.v : v > o.v)) out.push({ d, v, was: o ? o.v : null }); });
+  return log.some(x => x.date < r.date) ? out.filter(p => !['longtime'].includes(p.d.k) || p.was != null) : []; // first ever workout: no "PB" spam
+}
+function renderPBs() {
+  const b = bestsOf(loadLog());
+  $('pbBody').replaceChildren(...PB_DEFS.map(d => { const x = b[d.k], el = document.createElement('div'); el.className = 'mini';
+    el.innerHTML = '<div class="lab"></div><div class="v"></div><div class="sub"></div>';
+    el.children[0].textContent = d.label; el.children[1].textContent = x ? d.fmt(x.v) : '--'; if (!x) el.children[1].classList.add('empty');
+    el.children[2].textContent = x ? `${when(x.r.date)} · ${x.r.name || 'Free row'}` : (d.k[0] === 'd' || d.k[0] === 't' ? 'Not reached yet' : '');
+    return el; }));
+  $('pbPanel').hidden = false;
+}
+$('bPBs').addEventListener('click', renderPBs);
+$('bPbClose').addEventListener('click', () => { $('pbPanel').hidden = true; });
+
+// ---- Pace targets from your own recent rows
+const PACE_OFF = { warm: 15, cool: 20, easy: 12, rest: 20, steady: 5, strong: 0, hard: -6, max: -10, power: 3 };
+function paceBase(log) {
+  const v = log.filter(r => r.avgPace && r.secs >= 600).slice(0, 10).map(r => r.avgPace).sort((a, b) => a - b);
+  return v.length >= 2 ? v[Math.floor(v.length / 2)] : null;
+}
+function addPace(plan, base) {
+  if (!base) return plan;
+  const lvl = (plan.level ?? 1) - 1;
+  plan.steps.forEach(s => { const c = base + PACE_OFF[s.zone] - (['warm', 'cool', 'easy', 'rest'].includes(s.zone) ? 0 : lvl * 2); s.pace = [c - 3, c + 3]; });
+  plan.paceBase = base; return plan;
+}
+
 // ---- Weekly coach report (Monday to Sunday), built from the log on this iPad.
 const DAY = 864e5;
 const monday = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
