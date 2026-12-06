@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RowerLive</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a rowing monitor at arm's length, calm, huge numbers
+   IDEA: the erg's own LCD console, read mid-stroke
+   PICTURE: the live metric grid itself, pace and rate largest
+   COLOUR/TYPE: deep water night #071a22, teal #19c3b2 lead, coral #ff6b57 for heart; Barlow Condensed digits + Inter
+   LAYOUT: slim bar, 2x3 grid filling the screen, stacks to one column on narrow phones */
+:root{color-scheme:dark;--bg:#071a22;--panel:#0e2a35;--ink:#eaf6f6;--mute:#8fb0b6;--teal:#19c3b2;--coral:#ff6b57}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:16px max(3vw,16px)}
+h1{font:700 28px/1.05 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.5px}
+#status{color:var(--mute);font-size:15px;flex:1 1 220px}
+#status.live{color:var(--teal)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 16px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid #23505e;background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--teal);border-color:var(--teal);color:#04262a}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button[hidden]{display:none}
+main{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(150px,1fr);gap:14px;padding:0 max(3vw,16px) 16px}
+.tile{background:var(--panel);border-radius:20px;padding:16px 20px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.lab{font-size:13px;font-weight:600;color:var(--teal)}
+.hr .lab{color:var(--coral)}
+.val{font:700 clamp(56px,11vw,150px)/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big .val{font-size:clamp(64px,14vw,190px)}
+.val small{font-size:.32em;color:var(--mute);margin-left:6px;font-weight:500}
+.sub{color:var(--mute);font-size:15px;min-height:1.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#msg{margin:0 max(3vw,16px) 12px;padding:12px 16px;border-radius:12px;background:#3a2212;color:#ffd2b8}
+#msg:empty{display:none}
+footer{color:var(--mute);font-size:13px;padding:0 max(3vw,16px) 14px}
+@media(max-width:600px){main{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}.val{font-size:72px}.big .val{font-size:88px}}
+@media(prefers-reduced-motion:no-preference){.val{transition:color .3s}}
+</style>
+</head>
+<body>
+<header>
+  <h1>RowerLive</h1>
+  <div id="status">Not connected. Wake your rower's monitor, then tap Connect rower.</div>
+  <div class="btns">
+    <button class="primary" id="bConnect">Connect rower</button>
+    <button id="bHr">Add heart strap</button>
+    <button id="bDemo">Demo</button>
+    <button id="bReset">Reset</button>
+    <button id="bStop" hidden>Disconnect</button>
+  </div>
+</header>
+<div id="msg"></div>
+<main>
+  <section class="tile big"><div class="lab">Pace /500m</div><div class="val" id="pace">--:--</div><div class="sub" id="paceSub"></div></section>
+  <section class="tile big"><div class="lab">Stroke rate</div><div class="val"><span id="rate">--</span><small>spm</small></div><div class="sub" id="rateSub"></div></section>
+  <section class="tile"><div class="lab">Distance</div><div class="val"><span id="dist">0</span><small>m</small></div><div class="sub" id="distSub"></div></section>
+  <section class="tile"><div class="lab">Time</div><div class="val" id="time">0:00</div><div class="sub" id="timeSub"></div></section>
+  <section class="tile"><div class="lab">Power</div><div class="val"><span id="watts">--</span><small>W</small></div><div class="sub" id="wattsSub"></div></section>
+  <section class="tile hr"><div class="lab">Heart rate</div><div class="val"><span id="hr">--</span><small>bpm</small></div><div class="sub" id="hrSub"></div></section>
+</main>
+<footer>Works in a browser with Web Bluetooth: Bluefy on iPad, Chrome or Edge on a computer. Uses the standard Fitness Machine (FTMS) protocol.</footer>
+<script>
+{
+const FTMS = 0x1826, ROWER_DATA = 0x2ad1, CONTROL = 0x2ad9, HRS = 0x180d, HRM = 0x2a37;
+const $ = id => document.getElementById(id);
+let m = {}, strapHr = null, lastData = 0, rowerDev = null, hrDev = null, demoTimer = null, demoT0 = 0, wakeLock = null;
+
+const pace = s => (s > 0 && s < 3600) ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '--:--';
+const clock = s => s == null ? '0:00' : s >= 3600
+  ? `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+  : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const rate = r => r == null ? '--' : (r % 1 ? r.toFixed(1) : String(r));
+
+function render() {
+  $('pace').textContent = pace(m.pace);
+  $('paceSub').textContent = m.avgPace ? `avg ${pace(m.avgPace)}` : '';
+  $('rate').textContent = rate(m.rate);
+  $('rateSub').textContent = [m.strokes != null ? `${m.strokes} strokes` : '', m.avgRate ? `avg ${rate(m.avgRate)}` : ''].filter(Boolean).join(' · ');
+  $('dist').textContent = m.dist ?? 0;
+  $('distSub').textContent = m.kcal != null ? `${m.kcal} kcal` : '';
+  $('time').textContent = clock(m.time);
+  $('timeSub').textContent = m.remaining != null ? `${clock(m.remaining)} left` : '';
+  $('watts').textContent = m.watts ?? '--';
+  $('wattsSub').textContent = [m.avgWatts != null ? `avg ${m.avgWatts} W` : '', m.resistance != null ? `resistance ${m.resistance}` : ''].filter(Boolean).join(' · ');
+  const hr = strapHr ?? m.hr;
+  $('hr').textContent = hr ?? '--';
+  $('hrSub').textContent = hrDev ? (hrDev.name || 'Heart strap') : '';
+}
+
+function setStatus(text, live) { const s = $('status'); s.textContent = text; s.className = live ? 'live' : ''; }
+function showMsg(text) { $('msg').textContent = text || ''; }
+
+// FTMS Rower Data (0x2AD1), little-endian. Bit 0 is inverted: 0 means stroke rate + count are present.
+function parseRower(dv) {
+  let o = 0; const out = {};
+  const u8 = () => { if (o + 1 > dv.byteLength) return null; return dv.getUint8(o++); };
+  const u16 = () => { if (o + 2 > dv.byteLength) return null; const v = dv.getUint16(o, true); o += 2; return v; };
+  const s16 = () => { if (o + 2 > dv.byteLength) return null; const v = dv.getInt16(o, true); o += 2; return v; };
+  const u24 = () => { if (o + 3 > dv.byteLength) return null; const v = dv.getUint8(o) | dv.getUint8(o + 1) << 8 | dv.getUint8(o + 2) << 16; o += 3; return v; };
+  const f = u16(); if (f == null) return out;
+  const has = b => (f & (1 << b)) !== 0;
+  if (!has(0)) { const r = u8(); out.rate = r == null ? null : r / 2; out.strokes = u16(); }
+  if (has(1)) { const r = u8(); out.avgRate = r == null ? null : r / 2; }
+  if (has(2)) out.dist = u24();
+  if (has(3)) out.pace = u16();
+  if (has(4)) out.avgPace = u16();
+  if (has(5)) out.watts = s16();
+  if (has(6)) out.avgWatts = s16();
+  if (has(7)) out.resistance = s16();
+  if (has(8)) { out.kcal = u16(); u16(); u8(); }
+  if (has(9)) out.hr = u8();
+  if (has(10)) u8();
+  if (has(11)) out.time = u16();
+  if (has(12)) out.remaining = u16();
+  if (out.kcal === 0xffff) delete out.kcal;
+  if (out.hr === 0) delete out.hr;
+  for (const k of ['pace', 'avgPace']) if (out[k] === 0 || out[k] === 0xffff) delete out[k];
+  for (const k in out) if (out[k] == null) delete out[k];
+  return out;
+}
+function parseHr(dv) { const f = dv.getUint8(0); return (f & 1) ? dv.getUint16(1, true) : dv.getUint8(1); }
+
+async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) {} }
+
+function needBluetooth() {
+  if (navigator.bluetooth) return true;
+  showMsg('This browser has no Bluetooth access. On iPad, open this page in the free Bluefy app instead of Safari. On a computer, use Chrome or Edge.');
+  return false;
+}
+
+async function connectRower() {
+  showMsg(''); if (!needBluetooth()) return;
+  stopDemo();
+  try {
+    let dev;
+    try {
+      dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [FTMS] }], optionalServices: [HRS] });
+    } catch (e) {
+      if (e.name !== 'NotFoundError') throw e;
+      // Nothing advertised FTMS: let the person pick from all devices.
+      dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [FTMS, HRS] });
+    }
+    rowerDev = dev;
+    dev.addEventListener('gattserverdisconnected', onRowerGone);
+    await startRower();
+  } catch (e) {
+    if (e.name === 'NotFoundError') setStatus('No rower picked. Wake the monitor and try again.');
+    else showMsg(`Couldn't connect: ${e.message}`);
+  }
+}
+
+async function startRower() {
+  setStatus(`Connecting to ${rowerDev.name || 'rower'}…`);
+  const server = await rowerDev.gatt.connect();
+  let svc;
+  try { svc = await server.getPrimaryService(FTMS); }
+  catch (e) { showMsg(`${rowerDev.name || 'This device'} doesn't offer the standard Fitness Machine (FTMS) service. Tell Claude your rower model.`); rowerDev.gatt.disconnect(); return; }
+  const ch = await svc.getCharacteristic(ROWER_DATA);
+  ch.addEventListener('characteristicvaluechanged', e => { Object.assign(m, parseRower(e.target.value)); lastData = Date.now(); render(); });
+  await ch.startNotifications();
+  // Some rowers only stream after "Request Control" (opcode 0x00).
+  try { const cp = await svc.getCharacteristic(CONTROL); await cp.startNotifications(); await cp.writeValue(new Uint8Array([0])); } catch (e) {}
+  try { const hs = await server.getPrimaryService(HRS); const hc = await hs.getCharacteristic(HRM);
+        hc.addEventListener('characteristicvaluechanged', e => { const v = parseHr(e.target.value); if (v) { m.hr = v; render(); } }); await hc.startNotifications(); } catch (e) {}
+  $('bStop').hidden = false;
+  keepAwake();
+  setStatus(`Connected to ${rowerDev.name || 'rower'}. Start rowing.`);
+}
+
+async function onRowerGone() {
+  if (!rowerDev) return;
+  setStatus('Rower disconnected. Reconnecting…');
+  for (let i = 0; i < 5 && rowerDev; i++) {
+    await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+    try { await startRower(); return; } catch (e) {}
+  }
+  if (rowerDev) setStatus('Lost the rower. Tap Connect rower to try again.');
+}
+
+async function connectHr() {
+  showMsg(''); if (!needBluetooth()) return;
+  try {
+    hrDev = await navigator.bluetooth.requestDevice({ filters: [{ services: [HRS] }] });
+    const s = await hrDev.gatt.connect();
+    const c = await (await s.getPrimaryService(HRS)).getCharacteristic(HRM);
+    c.addEventListener('characteristicvaluechanged', e => { strapHr = parseHr(e.target.value) || null; render(); });
+    await c.startNotifications();
+    hrDev.addEventListener('gattserverdisconnected', () => { strapHr = null; render(); });
+    $('bStop').hidden = false;
+    render();
+  } catch (e) { if (e.name !== 'NotFoundError') showMsg(`Heart strap: ${e.message}`); hrDev = null; }
+}
+
+function disconnect() {
+  const r = rowerDev, h = hrDev; rowerDev = null; hrDev = null; strapHr = null;
+  try { r?.gatt.disconnect(); } catch (e) {} try { h?.gatt.disconnect(); } catch (e) {}
+  stopDemo(); wakeLock?.release?.(); wakeLock = null;
+  $('bStop').hidden = true; setStatus('Not connected.'); render();
+}
+
+function startDemo() {
+  showMsg(''); stopDemo(); m = {}; demoT0 = Date.now();
+  setStatus('Demo mode, made-up numbers', true); $('bStop').hidden = false;
+  demoTimer = setInterval(() => {
+    const t = (Date.now() - demoT0) / 1000, p = Math.round(125 + 6 * Math.sin(t / 15));
+    Object.assign(m, { rate: Math.round((24 + 3 * Math.sin(t / 20)) * 2) / 2, strokes: Math.floor(t * 24 / 60), dist: Math.floor(t * 500 / 125),
+      pace: p, watts: Math.round(2.8 / (p / 500) ** 3), time: Math.floor(t), kcal: Math.floor(t / 6), hr: Math.min(165, 95 + Math.floor(t / 4)) });
+    render();
+  }, 1000);
+}
+function stopDemo() { if (demoTimer) { clearInterval(demoTimer); demoTimer = null; } }
+
+$('bConnect').addEventListener('click', connectRower);
+$('bHr').addEventListener('click', connectHr);
+$('bDemo').addEventListener('click', startDemo);
+$('bReset').addEventListener('click', () => { m = {}; demoT0 = Date.now(); render(); });
+$('bStop').addEventListener('click', disconnect);
+setInterval(() => { if (rowerDev && lastData) setStatus(Date.now() - lastData < 5000 ? `Live from ${rowerDev.name || 'rower'}` : 'Connected, waiting for data. Start rowing.', Date.now() - lastData < 5000); }, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && (rowerDev || demoTimer)) keepAwake(); });
+render();
+}
+</script>
+</body>
+</html>
