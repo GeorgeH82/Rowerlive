@@ -38,6 +38,31 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1f
 #msg.ok{background:#0f3b33;color:#bff3e9}
 button.go{background:var(--teal);border-color:var(--teal);color:#04262a;min-width:170px}
 button.go.on{background:var(--coral);border-color:var(--coral);color:#2a0a05}
+#guide{margin:0 max(2.5vw,14px) 10px;padding:10px 18px;border-radius:18px;background:#0b2f3a;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;align-items:center}
+#guide[hidden]{display:none}
+#gTitle{grid-column:1/-1;color:var(--mute);font-size:13px}
+#gName{font:700 clamp(28px,4.2vw,46px)/1.05 "Barlow Condensed",sans-serif}
+#gTarget{font-size:clamp(15px,1.8vw,20px);font-weight:600}
+#gLeft{grid-row:2/4;grid-column:2;font:700 clamp(48px,7vw,84px)/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+#gNext{grid-column:1/-1;color:var(--mute);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile{grid-column:1/-1;display:flex;align-items:flex-end;gap:2px;height:34px;margin-top:6px}
+.seg{border-radius:3px 3px 0 0;min-width:2px;opacity:.85}.seg.done{opacity:.3}.seg.now{opacity:1;outline:2px solid #fff;outline-offset:1px}
+.tile.ok .val{color:#7ef0c8}.tile.low .val,.tile.high .val{color:#ffb35c}
+.running #bPlans,.running #bDemo,.running #bLog,.running #bReset,.running #bAll,.running #bConnect{display:none}
+#bVoice{display:none}.guided #bVoice{display:inline-block}
+#planPanel{position:fixed;inset:0;background:var(--bg);z-index:5;overflow:auto;padding:16px max(3vw,16px) 28px}
+#planPanel[hidden]{display:none}
+#planPanel h3{font-size:13px;color:var(--teal);margin:18px 0 8px;font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.card{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;height:auto;padding:12px 14px;white-space:normal}
+.card b{font-size:17px}.card span{font-weight:400;color:var(--mute);font-size:14px;line-height:1.35}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.sel{background:var(--teal);border-color:var(--teal);color:#04262a}.sel span{color:#0b3d3d}
+#pTitle{font:700 30px/1.1 "Barlow Condensed",sans-serif;margin:22px 0 4px}
+#pProfile{height:56px;margin-bottom:8px}
+#pSteps td i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
+#pSteps td:nth-child(2),#planPanel th:nth-child(2){text-align:left;white-space:normal}
+.planbar{position:sticky;bottom:-28px;background:var(--bg);padding:14px 0;display:flex;gap:10px;flex-wrap:wrap}
 #logPanel{position:fixed;inset:0;background:var(--bg);z-index:5;display:flex;flex-direction:column;padding:16px max(3vw,16px);overflow:auto}
 #logPanel[hidden]{display:none}
 #logPanel .top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px}
@@ -63,6 +88,8 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
   <div id="status">Not connected. Wake your rower's monitor, then tap Connect rower.</div>
   <div class="btns">
     <button class="go" id="bStart">Start workout</button>
+    <button class="primary" id="bPlans">Workouts</button>
+    <button id="bVoice">Voice on</button>
     <button class="primary" id="bConnect">Connect rower</button>
     <button id="bAll">Show all devices</button>
     <button id="bHr">Add heart strap</button>
@@ -73,6 +100,14 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
   </div>
 </header>
 <div id="msg"></div>
+<section id="guide" hidden aria-live="polite">
+  <div id="gTitle"></div>
+  <div id="gName"></div>
+  <div id="gLeft"></div>
+  <div id="gTarget"></div>
+  <div id="gNext"></div>
+  <div class="profile" id="gProfile"></div>
+</section>
 <main>
   <section class="tile big"><div class="lab">Pace /500m</div><div class="val" id="pace">--:--</div><div class="sub" id="paceSub"></div></section>
   <section class="tile big"><div class="lab">Stroke rate</div><div class="val"><span id="rate">--</span><small>spm</small></div><div class="sub" id="rateSub"></div></section>
@@ -81,6 +116,17 @@ footer{color:var(--mute);font-size:13px;padding:0 max(2.5vw,14px) 10px}
   <section class="tile"><div class="lab">Power</div><div class="val"><span id="watts">--</span><small>W</small></div><div class="sub" id="wattsSub"></div></section>
   <section class="tile hr"><div class="lab">Heart rate</div><div class="val"><span id="hr">--</span><small>bpm</small></div><div class="sub" id="hrSub"></div></section>
 </main>
+<section id="planPanel" hidden aria-label="Choose a workout">
+  <div class="top" style="display:flex;gap:12px;align-items:center"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Choose a workout</h2><button id="bPlanClose">Close</button></div>
+  <h3>Type</h3><div class="cards" id="pTypes"></div>
+  <h3>Length</h3><div class="chips" id="pDur"></div>
+  <h3>Difficulty</h3><div class="chips" id="pLvl"></div>
+  <div id="pTitle"></div>
+  <div class="profile" id="pProfile"></div>
+  <div class="scroll"><table><thead><tr><th>Starts</th><th>Step</th><th>Length</th><th>Stroke rate</th><th>Resistance</th></tr></thead><tbody id="pSteps"></tbody></table></div>
+  <p class="sub" style="white-space:normal">Resistance is on your rower's 1 to 16 scale. Turn the knob when the screen asks; the app tells you at each step.</p>
+  <div class="planbar"><button class="go" id="bPlanGo">Start this workout</button></div>
+</section>
 <section id="logPanel" hidden aria-label="Workout log">
   <div class="top"><h2>Workout log</h2><button id="bCsv">Copy as spreadsheet text</button><button class="primary" id="bClose">Close</button></div>
   <div id="logBody"></div>
@@ -122,6 +168,8 @@ function render() {
   $('hr').textContent = hr ?? '--';
   $('hrSub').textContent = [hrDev ? (hrDev.name || 'Heart strap') : '', s && s.hrMax ? `max ${s.hrMax}` : ''].filter(Boolean).join(' · ');
   const b = $('bStart'); b.textContent = w && w.running ? 'Stop workout' : 'Start workout'; b.classList.toggle('on', !!(w && w.running));
+  document.body.classList.toggle('running', !!(w && w.running));
+  guide(s ? s.secs : 0);
 }
 
 // ---- Workout: counts from zero at Start, handles the rower resetting its own counters.
@@ -136,7 +184,7 @@ function summary() {
     avgPace: w.dist > 0 ? Math.round(secs / (w.dist / 500)) : null,
     avgRate: secs > 0 && w.strokes ? Math.round(w.strokes / (secs / 60) * 10) / 10 : null,
     avgWatts: w.wattN ? Math.round(w.wattSum / w.wattN) : null, hrMax: w.hrMax || null,
-    machine: rowerDev?.name || (demoTimer ? 'Demo' : '') };
+    name: w.plan ? w.plan.title : 'Free row', machine: rowerDev?.name || (demoTimer ? 'Demo' : '') };
 }
 function accumulate() {
   if (!w) return;
@@ -150,9 +198,10 @@ function accumulate() {
   if (m.watts > 0) { w.wattSum += m.watts; w.wattN++; }
   const hr = strapHr ?? m.hr; if (hr) w.hrMax = Math.max(w.hrMax, hr);
 }
-function startWorkout() {
+function startWorkout(plan) {
   w = { startedAt: Date.now(), endedAt: null, running: true, dist: 0, strokes: 0, kcal: 0, wattSum: 0, wattN: 0, hrMax: 0,
-        last: { dist: m.dist, strokes: m.strokes, kcal: m.kcal } };
+        plan: plan && plan.steps ? plan : null, last: { dist: m.dist, strokes: m.strokes, kcal: m.kcal } };
+  lastStep = -1; beep(0);
   showMsg(''); keepAwake(); render();
 }
 function stopWorkout() {
@@ -171,8 +220,8 @@ const when = t => new Date(t).toLocaleString([], { weekday: 'short', day: 'numer
 function renderLog() {
   const log = loadLog();
   $('logBody').innerHTML = !log.length ? '<p class="empty">No workouts yet. Tap Start workout, row, then Stop workout.</p>' :
-    `<div class="scroll"><table><thead><tr><th>Date</th><th>Time</th><th>Distance</th><th>Avg /500m</th><th>Avg spm</th><th>Avg W</th><th>kcal</th><th>Max HR</th><th></th></tr></thead><tbody>` +
-    log.map((r, i) => `<tr><td>${esc(when(r.date))}</td><td>${esc(clock(r.secs))}</td><td>${esc(r.dist)} m</td><td>${esc(pace(r.avgPace))}</td>
+    `<div class="scroll"><table><thead><tr><th>Date</th><th>Workout</th><th>Time</th><th>Distance</th><th>Avg /500m</th><th>Avg spm</th><th>Avg W</th><th>kcal</th><th>Max HR</th><th></th></tr></thead><tbody>` +
+    log.map((r, i) => `<tr><td>${esc(when(r.date))}</td><td>${esc(r.name || 'Free row')}</td><td>${esc(clock(r.secs))}</td><td>${esc(r.dist)} m</td><td>${esc(pace(r.avgPace))}</td>
       <td>${esc(r.avgRate ?? '--')}</td><td>${esc(r.avgWatts ?? '--')}</td><td>${esc(r.kcal)}</td><td>${esc(r.hrMax ?? '--')}</td>
       <td><button data-del="${i}">Delete</button></td></tr>`).join('') + '</tbody></table></div>';
 }
@@ -185,13 +234,188 @@ $('logBody').addEventListener('click', e => {
 $('bLog').addEventListener('click', () => { renderLog(); $('logPanel').hidden = false; });
 $('bClose').addEventListener('click', () => { $('logPanel').hidden = true; });
 $('bCsv').addEventListener('click', async () => {
-  const rows = [['Date', 'Seconds', 'Metres', 'Avg pace /500m', 'Avg spm', 'Avg W', 'kcal', 'Max HR'],
-    ...loadLog().map(r => [new Date(r.date).toLocaleString(), r.secs, r.dist, pace(r.avgPace), r.avgRate ?? '', r.avgWatts ?? '', r.kcal, r.hrMax ?? ''])];
+  const rows = [['Date', 'Workout', 'Seconds', 'Metres', 'Avg pace /500m', 'Avg spm', 'Avg W', 'kcal', 'Max HR'],
+    ...loadLog().map(r => [new Date(r.date).toLocaleString(), r.name || 'Free row', r.secs, r.dist, pace(r.avgPace), r.avgRate ?? '', r.avgWatts ?? '', r.kcal, r.hrMax ?? ''])];
   try { await navigator.clipboard.writeText(rows.map(r => r.join('\t')).join('\n')); $('bCsv').textContent = 'Copied'; }
   catch (e) { $('bCsv').textContent = 'Copy not allowed here'; }
   setTimeout(() => { $('bCsv').textContent = 'Copy as spreadsheet text'; }, 2000);
 });
-$('bStart').addEventListener('click', () => (w && w.running ? stopWorkout() : startWorkout()));
+$('bStart').addEventListener('click', () => (w && w.running ? stopWorkout() : startWorkout(null)));
+// ---- Guided workouts: plan generator, picker and live guidance.
+// Resistance is on the Merach R15's 1–16 scale.
+const ZONES = {
+  warm:   { label: 'Warm-up',       spm: [18, 20], res: 4,  h: .3,  col: '#3f8f9b' },
+  cool:   { label: 'Cool-down',     spm: [16, 20], res: 3,  h: .25, col: '#3f8f9b' },
+  easy:   { label: 'Easy',          spm: [18, 20], res: 4,  h: .3,  col: '#3f8f9b' },
+  rest:   { label: 'Recover',       spm: [16, 20], res: 3,  h: .2,  col: '#2f6f7a' },
+  steady: { label: 'Steady',        spm: [20, 22], res: 6,  h: .5,  col: '#19c3b2' },
+  strong: { label: 'Strong',        spm: [24, 26], res: 8,  h: .7,  col: '#f2b33d' },
+  hard:   { label: 'Hard',          spm: [26, 30], res: 10, h: .85, col: '#ff8a4c' },
+  max:    { label: 'All out',       spm: [30, 34], res: 11, h: 1,   col: '#ff6b57' },
+  power:  { label: 'Power strokes', spm: [16, 20], res: 13, h: .8,  col: '#c77dff' },
+};
+const TYPES = [
+  { id: 'hiit', name: 'HIIT', blurb: 'Short all-out bursts with rest in between. Most burn in the least time.' },
+  { id: 'endurance', name: 'Endurance', blurb: 'Long, steady rowing you can hold. Builds your engine.' },
+  { id: 'pyramid', name: 'Pyramid', blurb: 'Hard pieces that get longer, then shorter, with recovery between.' },
+  { id: 'power', name: 'Power strokes', blurb: 'Heavy resistance and slow, strong strokes with easy breaks. Builds strength.' },
+  { id: 'tempo', name: 'Tempo', blurb: 'Long blocks just below your limit. Raises the pace you can keep up.' },
+  { id: 'recovery', name: 'Recovery', blurb: 'Light, easy rowing to loosen up on a rest day.' },
+];
+const DURATIONS = [10, 15, 20, 30, 45, 60];
+const LEVELS = ['Easy', 'Medium', 'Hard'];
+const clampRes = v => Math.max(1, Math.min(16, Math.round(v)));
+
+function makePlan(type, minutes, level) {
+  const d = level - 1; // -1 easy, 0 medium, +1 hard  (level is 0..2)
+  const step = (zone, secs, name) => {
+    const z = ZONES[zone], work = !['warm', 'cool', 'easy', 'rest'].includes(zone);
+    return { zone, secs: Math.round(secs), name: name || z.label,
+      spm: work && zone !== 'power' ? [z.spm[0] + d, z.spm[1] + d] : z.spm.slice(),
+      res: clampRes(z.res + d * (zone === 'rest' || zone === 'cool' ? 0 : 2)) };
+  };
+  const total = minutes * 60;
+  const wu = minutes <= 15 ? 180 : minutes <= 30 ? 300 : 480;
+  const cd = minutes <= 15 ? 120 : minutes <= 30 ? 180 : 300;
+  let M = total - wu - cd;
+  const main = [];
+  const fill = (pattern) => { // pattern: array of steps repeated while it fits
+    const len = pattern.reduce((a, s) => a + s.secs, 0);
+    while (M >= len) { pattern.forEach(s => main.push({ ...s })); M -= len; }
+  };
+  if (type === 'hiit') {
+    const [wk, rs] = [[30, 60], [40, 40], [45, 30]][level];
+    fill([step(level === 2 ? 'max' : 'hard', wk), step('rest', rs)]);
+  } else if (type === 'endurance') {
+    const surge = [0, 60, 120][level];
+    fill(surge ? [step('steady', 600 - surge), step(level === 2 ? 'hard' : 'strong', surge, 'Surge')] : [step('steady', 600)]);
+  } else if (type === 'pyramid') {
+    const seq = minutes >= 30 ? [1, 2, 3, 4, 3, 2, 1] : [1, 2, 3, 2, 1];
+    const restRatio = [1, .75, .5][level];
+    const unit = M / (seq.reduce((a, b) => a + b, 0) * (1 + restRatio));
+    const u5 = Math.max(10, Math.floor(unit / 5) * 5);
+    seq.forEach(k => { main.push(step('hard', k * u5)); main.push(step('rest', Math.round(k * u5 * restRatio / 5) * 5)); });
+    M -= main.reduce((a, s) => a + s.secs, 0);
+  } else if (type === 'power') {
+    const p = [180, 240, 300][level];
+    fill([step('power', p), step('easy', 120)]);
+  } else if (type === 'tempo') {
+    const k = [240, 360, 480][level];
+    fill([step('strong', k, 'Tempo'), step('easy', 120)]);
+  } else {
+    main.push(step('easy', M, 'Easy rowing')); M = 0;
+  }
+  if (M < 0 && main.length) { main[main.length - 1].secs += M; M = 0; }
+  // Leftover time: add a steady (or easy) block, or stretch the last step if it's tiny.
+  if (M >= 30) main.push(step(type === 'recovery' ? 'easy' : 'steady', M));
+  else if (M > 0 && main.length) main[main.length - 1].secs += M;
+  else if (M > 0) main.push(step('steady', M));
+  const steps = [step('warm', wu), ...main.filter(s => s.secs > 0), step('cool', cd)];
+  const t = TYPES.find(x => x.id === type);
+  return { type, minutes, level, title: `${t.name} · ${minutes} min · ${LEVELS[level]}`, steps };
+}
+
+// ---- Picker
+const PREFKEY = 'rowerlive.pick';
+let pick = (() => { try { return JSON.parse(localStorage.getItem(PREFKEY)) || null; } catch (e) { return null; } })() || { type: 'hiit', minutes: 20, level: 1 };
+const fmtMin = s => s % 60 ? clock(s) : `${s / 60} min`;
+function profileHtml(plan, nowIdx) {
+  const total = plan.steps.reduce((a, s) => a + s.secs, 0);
+  return plan.steps.map((s, i) => `<span class="seg${i === nowIdx ? ' now' : ''}${nowIdx != null && i < nowIdx ? ' done' : ''}" style="flex:${s.secs} 0 0;height:${Math.round(ZONES[s.zone].h * 100)}%;background:${ZONES[s.zone].col}" title="${esc(s.name)}"></span>`).join('');
+}
+function renderPicker() {
+  const plan = makePlan(pick.type, pick.minutes, pick.level);
+  $('pTypes').innerHTML = TYPES.map(t => `<button class="card${t.id === pick.type ? ' sel' : ''}" data-type="${t.id}"><b>${esc(t.name)}</b><span>${esc(t.blurb)}</span></button>`).join('');
+  $('pDur').innerHTML = DURATIONS.map(x => `<button class="chip${x === pick.minutes ? ' sel' : ''}" data-min="${x}">${x} min</button>`).join('');
+  $('pLvl').innerHTML = LEVELS.map((x, i) => `<button class="chip${i === pick.level ? ' sel' : ''}" data-lvl="${i}">${x}</button>`).join('');
+  $('pTitle').textContent = plan.title;
+  $('pProfile').innerHTML = profileHtml(plan);
+  let t = 0;
+  $('pSteps').innerHTML = plan.steps.map(s => { const r = `<tr><td>${clock(t)}</td><td><i style="background:${ZONES[s.zone].col}"></i>${esc(s.name)}</td><td>${fmtMin(s.secs)}</td><td>${s.spm[0]}–${s.spm[1]} spm</td><td>${s.res} / 16</td></tr>`; t += s.secs; return r; }).join('');
+  try { localStorage.setItem(PREFKEY, JSON.stringify(pick)); } catch (e) {}
+}
+$('planPanel').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.type) pick.type = b.dataset.type;
+  else if (b.dataset.min) pick.minutes = +b.dataset.min;
+  else if (b.dataset.lvl) pick.level = +b.dataset.lvl;
+  else return;
+  renderPicker();
+});
+$('bPlans').addEventListener('click', () => { if (w && w.running) { showMsg('Stop the current workout first.'); return; } renderPicker(); $('planPanel').hidden = false; });
+$('bPlanClose').addEventListener('click', () => { $('planPanel').hidden = true; });
+$('bPlanGo').addEventListener('click', () => {
+  $('planPanel').hidden = true;
+  startWorkout(makePlan(pick.type, pick.minutes, pick.level));
+});
+
+// ---- Live guidance
+let audio = null, lastStep = -1, voiceOn = true;
+try { voiceOn = localStorage.getItem('rowerlive.voice') !== 'off'; } catch (e) {}
+function beep(times) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    for (let i = 0; i < times; i++) {
+      const o = audio.createOscillator(), g = audio.createGain(), t0 = audio.currentTime + i * .25;
+      o.frequency.value = 880; g.gain.setValueAtTime(.25, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + .18);
+      o.connect(g).connect(audio.destination); o.start(t0); o.stop(t0 + .2);
+    }
+  } catch (e) {}
+}
+function say(text) {
+  if (!voiceOn) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; speechSynthesis.speak(u); } catch (e) {}
+}
+const spoken = s => `${s.name}, ${s.secs >= 60 && !(s.secs % 60) ? `${s.secs / 60} minute${s.secs > 60 ? 's' : ''}` : `${s.secs} seconds`}. Rate ${s.spm[0]} to ${s.spm[1]}. Resistance ${s.res}.`;
+function stepAt(plan, secs) {
+  let t = 0;
+  for (let i = 0; i < plan.steps.length; i++) { if (secs < t + plan.steps[i].secs) return { i, left: t + plan.steps[i].secs - secs }; t += plan.steps[i].secs; }
+  return { i: plan.steps.length, left: 0 };
+}
+function guide(secs) {
+  const plan = w && w.plan, g = $('guide');
+  document.body.classList.toggle('guided', !!plan);
+  if (!plan) { g.hidden = true; return; }
+  g.hidden = false;
+  const { i, left } = stepAt(plan, secs);
+  if (w.running && i >= plan.steps.length) { say('Workout complete. Well done.'); beep(3); stopWorkout(); return; }
+  const s = plan.steps[Math.min(i, plan.steps.length - 1)], next = plan.steps[i + 1];
+  if (w.running && i !== lastStep) {
+    if (lastStep !== -1) beep(2);
+    say((lastStep === -1 ? 'Starting. ' : '') + spoken(s));
+    setResistance(s.res);
+    lastStep = i;
+  }
+  if (w.running && left === 4 && next) beep(1);
+  $('gName').textContent = s.name;
+  $('gName').style.color = ZONES[s.zone].col;
+  $('gTarget').textContent = `Rate ${s.spm[0]}–${s.spm[1]} spm · Resistance ${s.res} / 16${autoRes ? ' (set for you)' : ''}`;
+  $('gLeft').textContent = w.running ? clock(left) : 'Done';
+  $('gNext').textContent = next ? `Next: ${next.name} · ${fmtMin(next.secs)} · ${next.spm[0]}–${next.spm[1]} spm · res ${next.res}` : 'Last step';
+  $('gTitle').textContent = `${plan.title} · step ${Math.min(i + 1, plan.steps.length)} of ${plan.steps.length}`;
+  $('gProfile').innerHTML = profileHtml(plan, w.running ? i : null);
+  // Stroke rate coaching
+  const r = m.rate, tile = $('rate').closest('.tile');
+  tile.classList.remove('low', 'high', 'ok');
+  if (w.running && r != null) {
+    const cls = r < s.spm[0] - .5 ? 'low' : r > s.spm[1] + .5 ? 'high' : 'ok';
+    tile.classList.add(cls);
+    $('rateSub').textContent = `target ${s.spm[0]}–${s.spm[1]} · ${cls === 'low' ? 'speed up' : cls === 'high' ? 'slow down' : 'on target'}`;
+  }
+}
+$('bVoice').addEventListener('click', () => {
+  voiceOn = !voiceOn; $('bVoice').textContent = voiceOn ? 'Voice on' : 'Voice off';
+  try { localStorage.setItem('rowerlive.voice', voiceOn ? 'on' : 'off'); } catch (e) {}
+});
+$('bVoice').textContent = voiceOn ? 'Voice on' : 'Voice off';
+
+// Ask the rower to set resistance itself, if it supports FTMS resistance control. Otherwise the screen tells you.
+let ctrlPoint = null, autoRes = false;
+async function setResistance(level) {
+  if (!ctrlPoint || !autoRes) return;
+  try { await ctrlPoint.writeValue(new Uint8Array([0x04, level * 10])); } catch (e) { autoRes = false; }
+}
+
 
 function setStatus(text, live) { const s = $('status'); s.textContent = text; s.className = live ? 'live' : ''; }
 function showMsg(text, ok) { const el = $('msg'); el.textContent = text || ''; el.className = ok ? 'ok' : ''; }
@@ -262,7 +486,9 @@ async function startRower() {
   ch.addEventListener('characteristicvaluechanged', e => { Object.assign(m, parseRower(e.target.value)); lastData = Date.now(); accumulate(); render(); });
   await ch.startNotifications();
   // Some rowers only stream after "Request Control" (opcode 0x00).
-  try { const cp = await svc.getCharacteristic(CONTROL); await cp.startNotifications(); await cp.writeValue(new Uint8Array([0])); } catch (e) {}
+  try { const cp = await svc.getCharacteristic(CONTROL); await cp.startNotifications(); await cp.writeValue(new Uint8Array([0])); ctrlPoint = cp; } catch (e) {}
+  // Fitness Machine Feature (0x2ACC): target-setting flags start at byte 4; bit 2 = resistance can be set by the app.
+  try { const f = await (await svc.getCharacteristic(uuid('2acc'))).readValue(); autoRes = !!ctrlPoint && f.byteLength >= 8 && (f.getUint32(4, true) & 4) !== 0; } catch (e) { autoRes = false; }
   try { const hs = await server.getPrimaryService(HRS); const hc = await hs.getCharacteristic(HRM);
         hc.addEventListener('characteristicvaluechanged', e => { const v = parseHr(e.target.value); if (v) { m.hr = v; render(); } }); await hc.startNotifications(); } catch (e) {}
   $('bStop').hidden = false; document.body.classList.add('connected');
