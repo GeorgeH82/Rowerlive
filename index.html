@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="rl-build" content="20261207221153">
+<meta name="rl-build" content="20261207222437">
 <title>RowerLive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -431,7 +431,7 @@ main{gap:8px;padding:0 12px 8px}
   <p class="sub" id="stvNote" style="white-space:normal;font-weight:600" aria-live="polite"></p>
   <h3>Strava</h3>
   <div id="stvOff">
-    <p class="sub" style="white-space:normal">Your Garmin sends your runs to Strava, and RowerLive can read them from there (read only: it never posts or changes anything). Strava needs you to make your own free "API app" once. It takes about 3 minutes:</p>
+    <p class="sub" style="white-space:normal">Your Garmin sends your runs to Strava, and RowerLive can read them from there (read only: it never posts or changes anything). Rows on Strava are left out, because RowerLive already logs them. Strava needs you to make your own free "API app" once. It takes about 3 minutes:</p>
     <ol>
       <li>Open <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">strava.com/settings/api</a> and log in to Strava.</li>
       <li>Fill in the form. Application Name: <code>RowerLive</code>. Category: <code>Training</code>. Website: <code id="stvWeb">https://georgeh82.github.io/Rowerlive/</code>. Authorization Callback Domain: <code id="stvCb">georgeh82.github.io</code>. Tick the agreement box and tap Create.</li>
@@ -1557,10 +1557,11 @@ async function stvSync(manual) {
     const after = Math.floor((monday(Date.now()) - 6 * 7 * DAY) / 1000);
     const acts = await stvGet(`/athlete/activities?after=${after}&per_page=100`);
     const list = loadOther(), have = new Map(list.map(o => [o.id, o])), log = loadLog();
-    let added = 0, skipped = 0, streams = 0;
+    let added = 0, skipped = 0, streams = 0; const skipIds = new Set();
     for (const a of acts) {
       const id = 's' + a.id, date = Date.parse(a.start_date), kind = kindOf(a.sport_type || a.type), secs = a.moving_time || a.elapsed_time || 0;
-      if (kind === 'Row' && log.some(r => Math.abs(r.date - date) < 20 * 60e3)) { skipped++; continue; }
+      // RowerLive already logs your rows: skip every row on Strava, and anything recorded at the same time as a RowerLive workout
+      if (kind === 'Row' || /\brow/i.test(a.name || '') || log.some(r => date < r.date + r.secs * 1000 + 15 * 60e3 && date + secs * 1000 > r.date - 15 * 60e3)) { skipped++; skipIds.add(id); continue; }
       const old = have.get(id);
       if (old) { Object.assign(old, { name: a.name || kind, kind, secs, dist: Math.round(a.distance || 0) }); continue; }
       let effort = null, how = 'hr';
@@ -1577,15 +1578,21 @@ async function stvSync(manual) {
       added++;
     }
     const seen = new Set(acts.map(a => 's' + a.id)); // deleted on Strava: gone here too
-    saveOther(list.filter(o => o.src !== 'strava' || o.date < after * 1000 || seen.has(o.id)));
+    const before = list.length, kept = list.filter(o => o.src !== 'strava' || ((o.date < after * 1000 || seen.has(o.id)) && !skipIds.has(o.id) && o.kind !== 'Row'));
+    const removed = before - kept.length; saveOther(kept);
     stvSet({ ...stv(), synced: Date.now() });
     const re = otherStarted();
-    if (manual || added) stvNote(`Strava is up to date: ${added ? `${added} new session${added > 1 ? 's' : ''}` : 'nothing new'}${skipped ? `, ${skipped} row${skipped > 1 ? 's' : ''} skipped because RowerLive already has ${skipped > 1 ? 'them' : 'it'}` : ''}.${re ? ' Your training cycle was updated to include them.' : ''}`, true);
+    if (manual || added || removed) stvNote(`Strava is up to date: ${added ? `${added} new session${added > 1 ? 's' : ''}` : 'nothing new'}${skipped ? `, ${skipped} row${skipped > 1 ? 's' : ''} left out because RowerLive logs your rows itself` : ''}${removed ? ` (${removed} row${removed > 1 ? 's' : ''} counted twice before ${removed > 1 ? 'were' : 'was'} removed)` : ''}.${re ? ' Your training cycle was updated to include them.' : ''}`, true);
     effortChanged();
   } catch (e) {
     if (e.auth) { stvSet({ id: s.id, secret: s.secret }); stvNote('Strava access was removed or has expired. Tap Connect to Strava again.'); }
     else stvNote(`Couldn't read Strava: ${stvErr(e)}.`);
   } finally { stvBusy = false; if (!$('otherPanel').hidden) renderOther(); }
+}
+const isRowDup = (o, log) => o.src === 'strava' && (o.kind === 'Row' || /\brow/i.test(o.name || '') || log.some(r => o.date < r.date + r.secs * 1000 + 15 * 60e3 && o.date + o.secs * 1000 > r.date - 15 * 60e3));
+function dropRowDups() { // rows from Strava that RowerLive already has: remove them, and redo this week's training target without them
+  const log = loadLog(), l = loadOther(), k = l.filter(o => !isRowDup(o, log)); if (k.length === l.length) return 0;
+  saveOther(k); try { localStorage.removeItem('rowerlive.otherIn'); } catch (e) {} otherStarted(); return l.length - k.length;
 }
 function otherStarted() { // first time other training appears: make the training cycle count it from this week
   if (localStorage.getItem('rowerlive.otherIn') || !otherAll().length) return false;
@@ -2295,6 +2302,7 @@ checkUpdate();
 render();
 autoConnect();
 if (offerResume() === false) backupReminder();
+dropRowDups();
 stvReturn().then(back => { const s = stv(); if (!back && s.refresh && Date.now() - (s.synced || 0) > 30 * 60e3) stvSync(false); });
 document.addEventListener('visibilitychange', () => { const s = stv(); if (!document.hidden && s.refresh && !(w && w.running) && Date.now() - (s.synced || 0) > 30 * 60e3) stvSync(false); });
 }
