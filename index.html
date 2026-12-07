@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="rl-build" content="20261207185844">
+<meta name="rl-build" content="20261207190543">
 <title>RowerLive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -79,7 +79,9 @@ button.go.on{background:var(--coral);border-color:var(--coral);color:#2a0a05}
 .recent b{font-size:16px}.recent .sub{font-size:14px;white-space:normal}
 .recent .score{font:700 22px/1 "Barlow Condensed",sans-serif;color:var(--teal)}
 .recent button{align-self:flex-start;margin-top:6px;min-height:40px}
-.rec{border-color:#2e6f6a;background:linear-gradient(160deg,#0f3b3a,#0e2a35)}.rec .rtag{font-size:12px;font-weight:600;color:var(--teal);text-transform:uppercase;letter-spacing:.5px}.rec .row{display:flex;gap:8px;margin-top:auto;padding-top:4px}.rec .sub{white-space:normal}.rec.done{opacity:.6}.rec.done .rtag{color:#7ef0c8}
+.rec{border-color:#2e6f6a;background:linear-gradient(160deg,#0f3b3a,#0e2a35)}.rec .rtag{font-size:12px;font-weight:600;color:var(--teal);text-transform:uppercase;letter-spacing:.5px}.rec .row{display:flex;gap:8px;margin-top:auto;padding-top:4px}.rec .sub{white-space:normal}.rec.done{opacity:.6}
+.cycle{background:var(--panel);border-radius:14px;padding:10px 14px;margin-bottom:10px}.cyhead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.cyhead b{font:700 22px/1.1 'Barlow Condensed',sans-serif}.cyhead span{color:var(--mute);font-size:14px}
+.cybar{height:10px;background:#1d3f4b;border-radius:5px;margin:8px 0 6px;overflow:hidden}.cybar i{display:block;height:100%;background:#f2b33d;border-radius:5px}.cybar.rest i{background:#7ec8ff}.cywhy{white-space:normal;font-size:14px}.rec.done .rtag{color:#7ef0c8}
 .slide{max-width:620px}.slide input{width:100%;height:44px;accent-color:var(--teal)}
 .ends{display:flex;justify-content:space-between;color:var(--mute);font-size:13px}
 #planPanel h3 span{color:var(--ink);font-size:16px;margin-left:4px}
@@ -385,7 +387,7 @@ main{gap:8px;padding:0 12px 8px}
     <div class="cobox"><h3>Your week</h3><ul id="wkNotes"></ul></div>
     <div class="cobox"><h3>Coach's advice</h3><ul id="wkTips"></ul></div>
   </div>
-  <div class="cobox" style="margin-top:14px"><h3>Suggested for next week</h3><ul id="wkPlan"></ul><p class="sub" style="white-space:normal">These appear at the top of the Workouts screen, ready to start. The plan adapts to how this week went.</p></div>
+  <div class="cobox" style="margin-top:14px"><h3>This week in your training cycle</h3><div class="cycle" id="wkCycle"></div><h3 style="margin-top:14px">Suggested for next week: <span id="wkNextPhase" style="color:var(--ink)"></span></h3><ul id="wkPlan"></ul><p class="sub" id="wkNextWhy" style="white-space:normal"></p><p class="sub" style="white-space:normal">Next week's plan appears at the top of the Workouts screen, ready to start. Each week has an effort target: three build weeks going up about 10% each, then an easier rest week.</p></div>
 </section>
 <section id="historyPanel" hidden aria-label="History">
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">History</h2>
@@ -415,7 +417,7 @@ main{gap:8px;padding:0 12px 8px}
 </section>
 <section id="planPanel" hidden aria-label="Choose a workout">
   <div class="top" style="display:flex;gap:12px;align-items:center"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Choose a workout</h2><button id="bPlanClose">Close</button></div>
-  <h3>This week's plan from your coach</h3><div class="cards" id="pRecs"></div>
+  <h3>This week's plan from your coach</h3><div class="cycle" id="pCycle"></div><div class="cards" id="pRecs"></div>
   <div id="pRecentWrap"><h3>Your last workouts</h3><div class="cards" id="pRecent"></div></div>
   <div id="pMineWrap" hidden><h3>My workouts</h3><div class="cards" id="pMine"></div></div>
   <h3>Type</h3><div class="cards" id="pTypes"></div>
@@ -1578,10 +1580,6 @@ function weekCoach(cur, prev) {
     if (types.length === 1 && cur.n >= 3) tips.push(`Mix it up: you only did ${types[0]} this week.`);
   }
   // Suggested plan for next week: keep about this week's typical length, balance hard and easy.
-  const typical = cur.n ? Math.max(15, Math.min(60, Math.round(cur.secs / cur.n / 60 / 5) * 5)) : 20;
-  const lv = cur.score >= 80 ? 2 : cur.score >= 55 || !cur.n ? 1 : 0;
-  const item = (type, minutes, level) => ({ type, minutes, level, text: `${TYPES.find(t => t.id === type).name}, ${minutes} min, ${LEVELS[level]}` });
-  plan.push(item('hiit', typical, lv), item('endurance', Math.min(120, typical + 10), 0), item(cur.mix['Power strokes'] ? 'pyramid' : 'power', typical, lv));
   if (!tips.length) tips.push('Great balance this week. Keep it going.');
   return { notes, tips, plan };
 }
@@ -1609,7 +1607,10 @@ function renderWeek() {
     el.querySelector('.dv').textContent = s ? `${Math.round(s / 60)} min` : '';
     el.querySelector('i').style.height = `${s / mx * 100}%`; el.querySelector('.dn').textContent = names[i]; return el; }));
   const ul = (el, items) => el.replaceChildren(...items.map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
-  ul($('wkNotes'), c.notes); ul($('wkTips'), c.tips); ul($('wkPlan'), c.plan.map(p => p.text));
+  ul($('wkNotes'), c.notes); ul($('wkTips'), c.tips); { const thisMon = monday(Date.now()), dW = cycleWeek(ws, log), nws = nextMon(ws), dN = cycleWeek(nws, log);
+    cycleBar($('wkCycle'), dW, weekEffort(ws, log));
+    $('wkNextPhase').textContent = `${phaseName(dN)}, target ${dN.target} effort points${nws > thisMon ? ' (final on Monday)' : ''}`;
+    ul($('wkPlan'), weekSessions(dN, ws, log).map(p => p.text)); $('wkNextWhy').textContent = dN.reason; }
   $('wkMix').textContent = cur.n ? Object.entries(cur.mix).map(([t, k]) => `${t} ×${k}`).join(' · ') : '';
   $('wkBest').textContent = cur.best ? `Best session: ${cur.best.r.name || 'Free row'}, ${when(cur.best.r.date)}, score ${cur.best.score}` : '';
   try { if (weekOff === 1) localStorage.setItem('rowerlive.weekSeen', String(ws)); } catch (e) {}
@@ -1774,10 +1775,80 @@ function splitsOf(r) {
   return { len, rows };
 }
 
+// ---- Training cycle: 3 build weeks (effort target +10% each), then a rest week (about a third less).
+// A rest week comes early when last week shows fatigue. Decisions are made once per week and remembered.
+const CYCKEY = 'rowerlive.cycle';
+const EPM = { HIIT: 3.2, Pyramid: 3.2, 'Power strokes': 3, Tempo: 3, Endurance: 2.2, 'Heart rate zone 2': 2, Recovery: 1.4 };
+const nextMon = t => monday(t + 7 * DAY + 12 * 3600e3);
+function effPerMin(name, log) {
+  const l = log.filter(r => planType(r) === name && r.secs >= 300).slice(0, 5);
+  return l.length >= 2 ? l.reduce((a, r) => a + effortOf(r) / (r.secs / 60), 0) / l.length : EPM[name] || 2.5;
+}
+const weekEffort = (ws, log) => log.filter(r => r.date >= ws && r.date < nextMon(ws)).reduce((a, r) => a + effortOf(r), 0);
+function tiredSigns(ws, log) {
+  const a = weekData(ws, log), b = weekData(ws - 7 * DAY, log), why = [];
+  if (a.score != null && b.score != null && b.score - a.score >= 10) why.push(`your coach scores dropped ${Math.round(b.score - a.score)} points`);
+  if (a.wpb && b.wpb && a.wpb / b.wpb - 1 <= -.05) why.push(`your power per heartbeat fell ${Math.round((1 - a.wpb / b.wpb) * 100)}%`);
+  const dr = a.list.map(r => analyse(r).drift).filter(v => v != null);
+  if (dr.length && mean(dr) > 8) why.push('your heart rate drifted a lot in long rows');
+  return why;
+}
+function firstWeek(ws, log) {
+  const past = [1, 2, 3].map(k => weekEffort(monday(ws - k * 7 * DAY + 12 * 3600e3), log)).filter(v => v > 0);
+  const base = past.length ? past.reduce((a, b) => a + b, 0) / past.length : 0;
+  return { phase: 'build', n: 1, target: base ? Math.round(base * 1.05) : 220, reason: base ? 'Start of your first training cycle, a little above your recent weeks.' : 'Start of your first training cycle.' };
+}
+function decideNext(prev, prevWs, log) {
+  const ongoing = prevWs >= monday(Date.now()); // preview: assume the current week goes to plan
+  const actual = ongoing ? Math.max(weekEffort(prevWs, log), prev.target) : weekEffort(prevWs, log), hit = prev.target ? actual / prev.target : 1;
+  if (prev.phase === 'rest') { const t = Math.round((prev.resume || prev.target / .65) / 1.1); return { phase: 'build', n: 1, target: t, reason: 'Rest done. A new cycle starts, picking up from your last build weeks.' }; }
+  if (actual === 0) return { ...prev, reason: 'No rows last week, so this week repeats the same target.' };
+  const tired = ongoing ? [] : tiredSigns(prevWs, log);
+  if (prev.n >= 3) return { phase: 'rest', n: 1, target: Math.round(prev.target * .65), resume: prev.target, reason: 'Three build weeks done. An easier week lets your body absorb the training and come back stronger.' };
+  if (tired.length && prev.n >= 2) return { phase: 'rest', n: 1, target: Math.round(prev.target * .65), resume: prev.target, early: true, reason: `Rest week brought forward: ${tired.join(' and ')}. Signs you need to recover.` };
+  if (hit >= .85) return { phase: 'build', n: prev.n + 1, target: Math.round(Math.max(prev.target, Math.min(actual, prev.target * 1.25)) * 1.1), reason: ongoing ? 'If you reach this week\'s target, next week goes up about 10%.' : `You reached ${Math.round(hit * 100)}% of last week's target, so this week goes up about 10%.` };
+  return { phase: 'build', n: prev.n + 1, target: prev.target, reason: `Last week you reached ${Math.round(hit * 100)}% of the target, so this week keeps the same target.` };
+}
+function cycleWeek(ws, log) { // decision for the week starting ws; past and current weeks are saved, future ones are a preview
+  let s; try { s = JSON.parse(localStorage.getItem(CYCKEY)) || { weeks: {} }; } catch (e) { s = { weeks: {} }; }
+  if (s.weeks[ws]) return s.weeks[ws];
+  const thisMon = monday(Date.now()), keys = Object.keys(s.weeks).map(Number).filter(k => k < ws).sort((a, b) => a - b);
+  let cur, d;
+  if (!keys.length) { cur = ws; d = firstWeek(ws, log); if (ws <= thisMon) s.weeks[cur] = d; }
+  else { cur = keys[keys.length - 1]; d = s.weeks[cur];
+    while (cur < ws) { d = decideNext(d, cur, log); cur = nextMon(cur); if (cur <= thisMon) s.weeks[cur] = d; } }
+  const ks = Object.keys(s.weeks).sort(); while (ks.length > 30) delete s.weeks[ks.shift()];
+  try { localStorage.setItem(CYCKEY, JSON.stringify(s)); } catch (e) {}
+  return d;
+}
+const phaseName = d => d.phase === 'rest' ? `Rest week${d.early ? ' (early)' : ''}` : `Build week ${d.n} of 3`;
+function weekSessions(d, refWs, log) { // sessions for a week, sized so their effort adds up to about the target
+  const ref = weekData(refWs, log), hadHr = log.some(r => r.hrMax);
+  const typical = ref.n ? Math.max(15, Math.min(60, Math.round(ref.secs / ref.n / 60 / 5) * 5)) : 20;
+  const lv = ref.score >= 80 ? 2 : ref.score >= 55 || !ref.n ? 1 : 0;
+  let items = d.phase === 'rest'
+    ? [['recovery', 20, 0], [hadHr ? 'hrz' : 'endurance', typical, 0], ['hiit', 15, 0]]
+    : [['hiit', typical, lv], ['endurance', typical + 10, 0], [ref.mix['Power strokes'] ? 'pyramid' : 'power', typical, lv]];
+  const nm = id => TYPES.find(t => t.id === id).name, est = it => it.reduce((a, [t, mn]) => a + mn * effPerMin(nm(t), log), 0);
+  const f = d.target / Math.max(1, est(items)), long = t => t === 'endurance' || t === 'hrz';
+  items = items.map(([t, mn, l]) => [t, Math.max(15, Math.min(long(t) ? 120 : 60, Math.round(mn * f / 5) * 5)), l]);
+  const gap = d.target - est(items);
+  if (d.phase === 'build' && gap > d.target * .15) items.push(['endurance', Math.max(20, Math.min(90, Math.round(gap / effPerMin('Endurance', log) / 5) * 5)), 0]);
+  return items.map(([type, minutes, level]) => ({ type, minutes, level, effort: Math.round(minutes * effPerMin(nm(type), log)), text: `${nm(type)}, ${fmtLen(minutes)}, ${LEVELS[level]}` }));
+}
+function cycleBar(el, d, done) {
+  const pc = Math.min(100, Math.round(done / Math.max(1, d.target) * 100));
+  el.innerHTML = '<div class="cyhead"><b></b><span></span></div><div class="cybar"><i></i></div><div class="sub cywhy"></div>';
+  el.querySelector('b').textContent = phaseName(d); el.querySelector('span').textContent = `${done} of ${d.target} effort points`;
+  el.querySelector('i').style.width = pc + '%'; el.querySelector('.cybar').classList.toggle('rest', d.phase === 'rest');
+  el.querySelector('.cywhy').textContent = d.reason + (d.phase === 'rest' && done > d.target * 1.15 ? ' You\'re over the rest target: try to keep the remaining sessions easy, because rest weeks are when you actually get fitter.' : d.phase === 'build' && done >= d.target ? ' Target reached, nice work.' : '');
+}
+
 // ---- This week's plan from the coach (the weekly report's suggestions), shown on the Workouts screen
 function renderRecs() {
-  const log = loadLog(), ws = monday(Date.now()), last = weekData(ws - 7 * DAY, log), before = weekData(ws - 14 * DAY, log);
-  const items = weekCoach(last, before).plan, thisWeek = log.filter(r => r.date >= ws);
+  const log = loadLog(), ws = monday(Date.now());
+  const dec = cycleWeek(ws, log), items = weekSessions(dec, ws - 7 * DAY, log), thisWeek = log.filter(r => r.date >= ws);
+  cycleBar($('pCycle'), dec, weekEffort(ws, log));
   const used = new Set();
   $('pRecs').replaceChildren(...items.map(it => {
     const name = TYPES.find(t => t.id === it.type).name, doneR = thisWeek.find((r, i) => !used.has(i) && planType(r) === name && (used.add(i) || true));
@@ -1785,7 +1856,7 @@ function renderRecs() {
     el.innerHTML = '<span class="rtag"></span><b></b><span class="sub"></span><div class="row"><button class="primary">Start</button><button>Details</button></div>';
     el.querySelector('.rtag').textContent = doneR ? `✓ Done ${ago(doneR.date).toLowerCase()}` : 'To do this week';
     el.querySelector('b').textContent = `${name} · ${fmtLen(it.minutes)} · ${LEVELS[it.level]}`;
-    el.querySelector('.sub').textContent = TYPES.find(t => t.id === it.type).blurb;
+    el.querySelector('.sub').textContent = `About ${it.effort} effort points. ${TYPES.find(t => t.id === it.type).blurb}`;
     const use = () => { Object.assign(pick, { type: it.type, minutes: it.minutes, level: it.level }); $('cNote').textContent = ''; renderPicker(); };
     const [go, det] = el.querySelectorAll('button');
     go.addEventListener('click', () => { use(); $('bPlanGo').click(); });
