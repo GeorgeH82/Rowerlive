@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="rl-build" content="20261207000755">
+<meta name="rl-build" content="20261207185409">
 <title>RowerLive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -79,6 +79,7 @@ button.go.on{background:var(--coral);border-color:var(--coral);color:#2a0a05}
 .recent b{font-size:16px}.recent .sub{font-size:14px;white-space:normal}
 .recent .score{font:700 22px/1 "Barlow Condensed",sans-serif;color:var(--teal)}
 .recent button{align-self:flex-start;margin-top:6px;min-height:40px}
+.rec{border-color:#2e6f6a;background:linear-gradient(160deg,#0f3b3a,#0e2a35)}.rec .rtag{font-size:12px;font-weight:600;color:var(--teal);text-transform:uppercase;letter-spacing:.5px}.rec .row{display:flex;gap:8px;margin-top:auto;padding-top:4px}.rec .sub{white-space:normal}
 .slide{max-width:620px}.slide input{width:100%;height:44px;accent-color:var(--teal)}
 .ends{display:flex;justify-content:space-between;color:var(--mute);font-size:13px}
 #planPanel h3 span{color:var(--ink);font-size:16px;margin-left:4px}
@@ -414,6 +415,7 @@ main{gap:8px;padding:0 12px 8px}
 </section>
 <section id="planPanel" hidden aria-label="Choose a workout">
   <div class="top" style="display:flex;gap:12px;align-items:center"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Choose a workout</h2><button id="bPlanClose">Close</button></div>
+  <h3>Coach recommends</h3><div class="cards" id="pRecs"></div>
   <div id="pRecentWrap"><h3>Your last workouts</h3><div class="cards" id="pRecent"></div></div>
   <div id="pMineWrap" hidden><h3>My workouts</h3><div class="cards" id="pMine"></div></div>
   <h3>Type</h3><div class="cards" id="pTypes"></div>
@@ -854,7 +856,7 @@ function curPlan() {
   return addPace(makePlan(pick.type, pick.minutes, pick.level, pick.shift || 0, pick.wu ?? 1), base);
 }
 function renderPicker() {
-  renderRecent(); renderMine();
+  renderRecs(); renderRecent(); renderMine();
   pick.shift = pick.shift || 0;
   const cu = pick.type === 'custom', go = pick.type === 'goal';
   $('pStd').hidden = cu || go; $('pCustom').hidden = !cu; $('pGoal').hidden = !go; $('pPlanInfo').hidden = go; $('pGoalNote').hidden = !go;
@@ -1769,6 +1771,51 @@ function splitsOf(r) {
   if (rows.length < 2) return null;
   const full = rows.filter(x => !x.part); if (full.length) full.reduce((a, b) => b.pace < a.pace ? b : a).best = true;
   return { len, rows };
+}
+
+// ---- Coach recommends: three suggestions on the Workouts screen, from your recent rows
+const HARD_T = ['HIIT', 'Pyramid', 'Power strokes', 'Tempo'];
+const isHard = r => HARD_T.includes(planType(r)) || (r.goal && r.goal.kind === 'dist' && r.goal.v <= 5000) || (r.secs >= 300 && effortOf(r) / (r.secs / 60) >= 3.2);
+function recommend(log) {
+  const now = Date.now(), week = log.filter(r => now - r.date < 7 * DAY), recs = [];
+  const lens = week.map(r => r.secs / 60).sort((a, b) => a - b);
+  const typical = lens.length ? Math.max(15, Math.min(60, Math.round(lens[Math.floor(lens.length / 2)] / 5) * 5)) : 20;
+  const scores = week.map(r => coach(r, log).score), avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
+  const lvl = avg == null ? 1 : avg >= 80 ? 2 : avg >= 55 ? 1 : 0;
+  const last = log[0], hrs = last ? (now - last.date) / 3600e3 : Infinity, hadHr = log.some(r => r.hrMax);
+  const lastHard = log.find(isHard), hardDays = lastHard ? (now - lastHard.date) / DAY : Infinity;
+  const plan = (type, minutes, level, why, tag) => ({ tag, why, pick: { type, minutes, level }, title: `${TYPES.find(t => t.id === type).name} · ${fmtLen(minutes)} · ${LEVELS[level]}` });
+  // 1. Today
+  if (!last) recs.push(plan('endurance', 20, 0, 'A gentle first session to find your rhythm and set a baseline.', 'Start here'));
+  else if (hrs < 20 && isHard(last)) recs.push(hadHr ? plan('hrz', Math.max(20, Math.min(45, typical)), 0, `Your last row (${planType(last)}) was hard. An easy zone 2 row helps you recover and still builds fitness.`, 'Best for today')
+    : plan('recovery', 20, 0, `Your last row (${planType(last)}) was hard. Easy rowing today helps you recover.`, 'Best for today'));
+  else if (hardDays >= 3) { const t = lastHard && planType(lastHard) === 'HIIT' ? 'pyramid' : 'hiit';
+    recs.push(plan(t, typical, lvl, hardDays === Infinity ? 'You haven\'t done a hard session yet. Time to work your top end.' : `No hard session for ${Math.floor(hardDays)} days. Time to work your top end.`, 'Best for today')); }
+  else recs.push(plan('endurance', Math.min(120, typical + 10), Math.min(lvl, 1), 'You had a hard session recently. A longer steady row builds your base between hard days.', 'Best for today'));
+  // 2. Variety: something you haven't done this week
+  const done = new Set(week.map(planType)), firstT = recs[0].pick.type;
+  const pool = [['pyramid', 'Pyramid'], ['power', 'Power strokes'], ['tempo', 'Tempo'], ['endurance', 'Endurance'], ['hiit', 'HIIT'], ...(hadHr ? [['hrz', 'Heart rate zone 2']] : [])];
+  const v = pool.find(([id, n]) => id !== firstT && !done.has(n)) || pool.find(([id]) => id !== firstT);
+  recs.push(plan(v[0], v[0] === 'endurance' || v[0] === 'hrz' ? Math.min(120, typical + 10) : typical, v[0] === 'power' ? lvl : Math.min(lvl, 2), `You haven't done ${v[1]} this week. Mixing it up works different muscles and keeps you improving.`, 'For variety'));
+  // 3. Test yourself: race your best 2k, or set a benchmark
+  const g = goalOf({ kind: 'dist', v: 2000 }), best = goalBest(g, log), testedRecently = week.some(r => r.goal);
+  const t = { tag: 'Test yourself', pick: { type: 'goal', goal: { kind: 'dist', v: 2000 }, race: best ? 'best' : 'none' }, title: best ? `2,000 m · race your best (${clock(best.v)})` : '2,000 m · set a benchmark',
+    why: best ? (testedRecently ? 'You raced this week already; try this at the end of next week if you feel fresh.' : 'Race the pace boat of your best 2k and see how much fitter you are.') : 'Row a 2k as a benchmark. Next time you can race it with the pace boat.' };
+  recs.push(t);
+  return recs;
+}
+function renderRecs() {
+  const recs = recommend(loadLog());
+  $('pRecs').replaceChildren(...recs.map((r, i) => {
+    const el = document.createElement('div'); el.className = 'recent rec';
+    el.innerHTML = '<span class="rtag"></span><b></b><span class="sub"></span><div class="row"><button class="primary">Start</button><button>Details</button></div>';
+    el.querySelector('.rtag').textContent = r.tag; el.querySelector('b').textContent = r.title; el.querySelector('.sub').textContent = r.why;
+    const use = () => { Object.assign(pick, r.pick); $('cNote').textContent = ''; renderPicker(); };
+    const [go, det] = el.querySelectorAll('button');
+    go.addEventListener('click', () => { use(); $('bPlanGo').click(); });
+    det.addEventListener('click', () => { use(); $('pTitle').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    return el;
+  }));
 }
 
 function pills() {
