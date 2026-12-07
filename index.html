@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="rl-build" content="20261207190543">
+<meta name="rl-build" content="20261207221153">
 <title>RowerLive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -129,6 +129,15 @@ td.up{color:#7ef0c8}td.down{color:#ffb35c}
 @media(max-width:700px){.cocols{grid-template-columns:minmax(0,1fr)}}
 #hrPanel{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;padding:16px max(3vw,16px) 28px}
 #hrPanel[hidden]{display:none}
+#otherPanel{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;padding:16px max(3vw,16px) 28px}
+#otherPanel[hidden],#stvOff[hidden],#stvOn[hidden],#stvNote:empty{display:none}
+#otherPanel h3{font-size:14px;color:var(--teal);margin:20px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+#otherPanel ol{margin:6px 0;padding-left:22px;line-height:1.5}#otherPanel li{margin:5px 0}#otherPanel a{color:#7ec8ff}#otherPanel code{color:var(--ink);background:var(--panel);padding:1px 6px;border-radius:6px;font-weight:600;word-break:break-all}
+.hrform select{font:600 16px Inter,sans-serif;min-height:44px;background:var(--panel);color:var(--ink);border:1px solid #23505e;border-radius:10px;padding:0 10px}
+.hrform #stvId{width:130px}.hrform #stvSecret{width:min(360px,80vw)}.hrform #oMin{width:100px}.hrform #oDate{width:170px}
+.olist{display:flex;flex-direction:column;gap:6px}.orow{display:flex;gap:6px 12px;align-items:center;background:var(--panel);border-radius:12px;padding:8px 12px;flex-wrap:wrap}.orow>b{flex:1 1 200px}.orow .sub{white-space:normal;flex:1 1 100%;order:3}
+.hb .hcol.stk{flex-direction:column;justify-content:flex-end}.hb .hcol.stk i.o{background:#c99bff;margin-bottom:2px}.hb .hcol.stk i.o+i{border-radius:0}
+.hleg{display:flex;gap:14px;font-size:13px;color:var(--mute);margin:-2px 0 6px}.hleg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;opacity:.8}
 #historyPanel{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;padding:16px max(3vw,16px) 28px}
 #historyPanel[hidden]{display:none}
 #hsStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0}
@@ -239,7 +248,7 @@ main{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,m
 .chartview #chartView{padding:0 12px 10px;gap:8px}
 .strip{gap:6px}.mini{padding:4px 8px;border-radius:12px}.mini .lab{font-size:11px}.mini .v{font-size:26px}
 .chartbox{min-height:180px;border-radius:14px}
-#planPanel,#coachPanel,#hrPanel,#historyPanel,#pbPanel,#weekPanel{padding:12px 12px 24px}
+#planPanel,#coachPanel,#hrPanel,#otherPanel,#historyPanel,#pbPanel,#weekPanel{padding:12px 12px 24px}
 #logPanel,#histPanel{padding:12px}
 #coTitle,#wkTitle,#logPanel h2,#historyPanel h2{flex:1 1 100%!important}
 #logPanel .top button,#weekPanel h2~button,#hsMode button,#bHistoryClose{padding:0 12px;font-size:15px}
@@ -285,7 +294,7 @@ main{gap:8px;padding:0 12px 8px}
 .chartview #chartView{padding:0 12px 8px;gap:6px}
 .strip{gap:6px}.mini{padding:4px 8px;border-radius:10px}.mini .lab{font-size:11px}.mini .v{font-size:24px}
 .chartbox{min-height:120px;border-radius:12px}
-#planPanel,#coachPanel,#hrPanel,#historyPanel,#pbPanel,#weekPanel{padding:10px 14px 20px}
+#planPanel,#coachPanel,#hrPanel,#otherPanel,#historyPanel,#pbPanel,#weekPanel{padding:10px 14px 20px}
 #logPanel,#histPanel{padding:10px 14px}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .planbar{padding:8px 0}
@@ -312,6 +321,7 @@ main{gap:8px;padding:0 12px 8px}
       <button id="bWeek">Weekly report</button>
       <button id="bPBs">Personal bests</button>
       <button id="bHrZ">Heart rate zones</button>
+      <button id="bOther">Running &amp; Strava</button>
       <button id="bHr">Add heart strap</button>
       <button id="bAll">Show all Bluetooth devices</button>
       <button id="bDemo">Demo mode</button>
@@ -414,6 +424,40 @@ main{gap:8px;padding:0 12px 8px}
   <p class="sub" id="hrSrc" style="white-space:normal;color:var(--teal)"></p>
   <div class="scroll"><table><thead><tr><th>Zone</th><th>Heart rate</th><th style="text-align:left">How it feels and what it does</th></tr></thead><tbody id="hrZones"></tbody></table></div>
   <p class="sub" style="white-space:normal">The heart rate tile and chart show which zone you're in. The coach report shows your time in each zone.</p>
+</section>
+<section id="otherPanel" hidden aria-label="Running and other training">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Running &amp; other training</h2><button class="primary" id="bOtherClose">Close</button></div>
+  <p class="sub" style="white-space:normal">Runs and other sessions count towards your weekly effort points, so when you've run a lot your coach makes the rowing plan lighter. They're scored like your rows: minutes in each heart rate zone.</p>
+  <p class="sub" id="stvNote" style="white-space:normal;font-weight:600" aria-live="polite"></p>
+  <h3>Strava</h3>
+  <div id="stvOff">
+    <p class="sub" style="white-space:normal">Your Garmin sends your runs to Strava, and RowerLive can read them from there (read only: it never posts or changes anything). Strava needs you to make your own free "API app" once. It takes about 3 minutes:</p>
+    <ol>
+      <li>Open <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">strava.com/settings/api</a> and log in to Strava.</li>
+      <li>Fill in the form. Application Name: <code>RowerLive</code>. Category: <code>Training</code>. Website: <code id="stvWeb">https://georgeh82.github.io/Rowerlive/</code>. Authorization Callback Domain: <code id="stvCb">georgeh82.github.io</code>. Tick the agreement box and tap Create.</li>
+      <li>If Strava asks for an app icon, choose any picture.</li>
+      <li>Strava now shows <b>Client ID</b> (a number) and <b>Client Secret</b> (tap Show). Copy each one into the boxes below, then tap Connect to Strava and Authorize.</li>
+    </ol>
+    <div class="hrform">
+      <label>Client ID<input id="stvId" inputmode="numeric" autocomplete="off" placeholder="e.g. 123456"></label>
+      <label>Client Secret<input id="stvSecret" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="long code"></label>
+      <button class="primary" id="stvGo">Connect to Strava</button>
+    </div>
+    <p class="sub" style="white-space:normal">The two codes are kept only on this iPad.</p>
+  </div>
+  <div id="stvOn"><p id="stvState" style="white-space:normal"></p><div class="hrform" style="margin:6px 0"><button class="primary" id="stvSync">Read Strava now</button><button id="stvOffB">Disconnect</button></div></div>
+  <h3>Add a session by hand</h3>
+  <p class="sub" style="white-space:normal">For anything that isn't on Strava. If the same session shows up from Strava later, it replaces this one.</p>
+  <div class="hrform">
+    <label>Type<select id="oType"><option>Run</option><option>Ride</option><option>Walk</option><option>Gym</option><option>Swim</option><option>Other</option></select></label>
+    <label>Date<input type="date" id="oDate"></label>
+    <label>Minutes<input type="number" id="oMin" inputmode="numeric" min="5" max="600" placeholder="e.g. 40"></label>
+    <label>How hard<select id="oFeel"><option value="0">Easy</option><option value="1" selected>Moderate</option><option value="2">Hard</option></select></label>
+    <button class="primary" id="oAdd">Add</button>
+  </div>
+  <h3>Last 6 weeks</h3>
+  <p class="sub" id="oWeek" style="white-space:normal"></p>
+  <div class="olist" id="oList"></div>
 </section>
 <section id="planPanel" hidden aria-label="Choose a workout">
   <div class="top" style="display:flex;gap:12px;align-items:center"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Choose a workout</h2><button id="bPlanClose">Close</button></div>
@@ -679,7 +723,7 @@ $('bStravaOpen').addEventListener('click', () => { window.open('https://www.stra
 // Backup: a JSON file of every workout, saved through the share sheet (Save to Files / iCloud) or as a download.
 $('bBackup').addEventListener('click', async () => {
   const log = loadLog(), d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const json = JSON.stringify({ app: 'RowerLive', version: 1, exported: d.toString(), workouts: log });
+  const json = JSON.stringify({ app: 'RowerLive', version: 1, exported: d.toString(), workouts: log, other: loadOther() });
   const name = `rowerlive-backup-${stamp}.json`;
   try {
     const file = new File([json], name, { type: 'application/json' });
@@ -702,6 +746,7 @@ $('fRestore').addEventListener('change', async e => {
     const add = ok.filter(r => !have.has(r.date));
     const merged = log.concat(add).sort((a, b) => b.date - a.date);
     if (!saveLog(merged)) throw new Error('storage full'); mxCache = null;
+    if (Array.isArray(data.other)) { const ol = loadOther(), ids = new Set(ol.map(o => o.id)); saveOther(ol.concat(data.other.filter(o => o && o.id && typeof o.date === 'number' && !ids.has(o.id)))); }
     renderLog(); logNote(`Restored ${add.length} workout${add.length === 1 ? '' : 's'}${ok.length - add.length ? ` (${ok.length - add.length} were already here)` : ''}.`, true);
   } catch (err) { logNote(`Couldn't restore that file: ${errText(err)}`); }
 });
@@ -1435,6 +1480,165 @@ $('hrSave').addEventListener('click', () => {
   $('hrSrc').textContent = 'Saved. ' + $('hrSrc').textContent;
 });
 
+// ---- Running and other training: read from Strava (read only) or added by hand.
+// Counted in weekly effort, the training cycle, the weekly report and History. Rows on Strava that RowerLive already logged are skipped.
+const OTHKEY = 'rowerlive.other', STVKEY = 'rowerlive.strava', STV = 'https://www.strava.com';
+const loadOther = () => { try { return JSON.parse(localStorage.getItem(OTHKEY)) || []; } catch (e) { return []; } };
+let othCache = null;
+function saveOther(l) { othCache = null; try { localStorage.setItem(OTHKEY, JSON.stringify(l.sort((a, b) => b.date - a.date).slice(0, 500))); return true; } catch (e) { return false; } }
+const otherAll = () => othCache || (othCache = loadOther().filter(o => !o.hidden));
+const otherIn = (s, e) => otherAll().filter(o => o.date >= s && o.date < e);
+const otherEff = (s, e) => otherIn(s, e).reduce((a, o) => a + (o.effort || 0), 0);
+const stv = () => { try { return JSON.parse(localStorage.getItem(STVKEY)) || {}; } catch (e) { return {}; } };
+const stvSet = s => { try { localStorage.setItem(STVKEY, JSON.stringify(s)); } catch (e) {} };
+const OKIND = { Run: 'Run', TrailRun: 'Run', VirtualRun: 'Run', Ride: 'Ride', VirtualRide: 'Ride', MountainBikeRide: 'Ride', GravelRide: 'Ride', EBikeRide: 'Ride', Walk: 'Walk', Hike: 'Walk',
+  WeightTraining: 'Gym', Workout: 'Gym', Crossfit: 'Gym', HighIntensityIntervalTraining: 'Gym', Rowing: 'Row', VirtualRow: 'Row', Swim: 'Swim' };
+const kindOf = t => OKIND[t] || 'Other';
+const OPM = { Run: 2.5, Ride: 2, Walk: 1, Gym: 2, Row: 2.5, Swim: 2.5, Other: 2 }; // effort points a minute when there's no heart rate
+const FEEL = [['Easy', 1.5], ['Moderate', 2.5], ['Hard', 3.5]];
+const ZW = [.5, 1, 2, 3, 4, 5];
+function hrEffort(time, hr) { // same scoring as rows: minutes in each heart rate zone x 0.5..5
+  const mx = MX().v; let p = 0;
+  for (let i = 0; i < hr.length; i++) { const dt = i + 1 < time.length ? Math.min(10, time[i + 1] - time[i]) : 1; if (dt > 0 && hr[i] > 0) p += dt / 60 * ZW[zoneOf(hr[i], mx)]; }
+  return Math.round(p);
+}
+const stvNote = (t, ok) => { const el = $('stvNote'); el.textContent = t || ''; el.style.color = ok ? 'var(--teal)' : '#ffb35c'; };
+const stvErr = e => e instanceof TypeError ? "this browser couldn't reach Strava (no internet, or Strava refused the request). You can still add runs by hand below" : errText(e);
+const redirectUri = () => location.origin + location.pathname;
+function stvConnect() {
+  const id = $('stvId').value.trim(), secret = $('stvSecret').value.trim();
+  if (!/^\d+$/.test(id) || !/^[0-9a-f]{20,}$/i.test(secret)) { stvNote('Paste both codes from your Strava API page: the Client ID (a number) and the Client Secret (a long code of letters and numbers).'); return; }
+  if (w && w.running) { stvNote('Finish your workout first: connecting leaves this page for a moment.'); return; }
+  stvSet({ ...stv(), id, secret });
+  location.href = `${STV}/oauth/authorize?client_id=${id}&response_type=code&redirect_uri=${encodeURIComponent(redirectUri())}&approval_prompt=auto&scope=read,activity:read_all&state=rowerlive`;
+}
+async function stvToken(body) {
+  const r = await fetch(`${STV}/oauth/token`, { method: 'POST', body: new URLSearchParams(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const f = j.errors && j.errors[0], err = new Error(f && f.field === 'client_secret' ? "the Client Secret doesn't match the Client ID" : f && f.field === 'client_id' ? 'the Client ID is wrong' : f ? `${f.field} ${f.code}` : (j.message || `Strava said ${r.status}`)); err.auth = body.grant_type === 'refresh_token' && (r.status === 400 || r.status === 401); throw err; }
+  return j;
+}
+async function stvAccess() {
+  let s = stv(); if (!s.refresh) { const e = new Error('not connected'); e.auth = true; throw e; }
+  if (!s.access || s.expires - 300 < Date.now() / 1000) {
+    const j = await stvToken({ client_id: s.id, client_secret: s.secret, refresh_token: s.refresh, grant_type: 'refresh_token' });
+    s = { ...s, access: j.access_token, refresh: j.refresh_token || s.refresh, expires: j.expires_at }; stvSet(s);
+  }
+  return s.access;
+}
+async function stvGet(path) {
+  const tok = await stvAccess(); let r;
+  try { r = await fetch(`${STV}/api/v3${path}`, { headers: { Authorization: `Bearer ${tok}` } }); }
+  catch (e) { r = await fetch(`${STV}/api/v3${path}${path.includes('?') ? '&' : '?'}access_token=${tok}`); } // same request without the extra CORS check
+  if (r.status === 401) { const e = new Error('Strava access was removed'); e.auth = true; throw e; }
+  if (r.status === 429) throw new Error('Strava says too many requests. Try again in 15 minutes');
+  if (!r.ok) { const e = new Error(`Strava said ${r.status}`); e.status = r.status; throw e; }
+  return r.json();
+}
+async function stvReturn() { // back from Strava's Authorize page with ?code=...
+  const q = new URLSearchParams(location.search); if (q.get('state') !== 'rowerlive') return false;
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  renderOther(); $('otherPanel').hidden = false;
+  if (q.get('error')) { stvNote(q.get('error') === 'access_denied' ? 'You tapped Cancel on Strava, so nothing was connected.' : `Strava said: ${q.get('error')}`); return true; }
+  if (!/activity:read/.test(q.get('scope') || '')) { stvNote('Strava was connected without permission to see your activities. Tap Connect to Strava again and leave the activities box ticked.'); return true; }
+  const s = stv(); stvNote('Finishing the connection…', true);
+  try {
+    const j = await stvToken({ client_id: s.id, client_secret: s.secret, code: q.get('code'), grant_type: 'authorization_code' });
+    stvSet({ ...s, access: j.access_token, refresh: j.refresh_token, expires: j.expires_at, athlete: j.athlete ? [j.athlete.firstname, j.athlete.lastname].filter(Boolean).join(' ') : '' });
+    await stvSync(true);
+  } catch (e) { stvNote(`Couldn't finish connecting: ${stvErr(e)}.`); }
+  renderOther(); return true;
+}
+let stvBusy = false;
+async function stvSync(manual) {
+  const s = stv(); if (!s.refresh || stvBusy) return;
+  stvBusy = true; if (manual) stvNote('Reading your Strava activities…', true);
+  try {
+    const after = Math.floor((monday(Date.now()) - 6 * 7 * DAY) / 1000);
+    const acts = await stvGet(`/athlete/activities?after=${after}&per_page=100`);
+    const list = loadOther(), have = new Map(list.map(o => [o.id, o])), log = loadLog();
+    let added = 0, skipped = 0, streams = 0;
+    for (const a of acts) {
+      const id = 's' + a.id, date = Date.parse(a.start_date), kind = kindOf(a.sport_type || a.type), secs = a.moving_time || a.elapsed_time || 0;
+      if (kind === 'Row' && log.some(r => Math.abs(r.date - date) < 20 * 60e3)) { skipped++; continue; }
+      const old = have.get(id);
+      if (old) { Object.assign(old, { name: a.name || kind, kind, secs, dist: Math.round(a.distance || 0) }); continue; }
+      let effort = null, how = 'hr';
+      if (a.has_heartrate && streams < 40) {
+        try { const st = await stvGet(`/activities/${a.id}/streams?keys=time,heartrate&key_by_type=true`); streams++;
+          if (st.heartrate && st.heartrate.data && st.heartrate.data.length && st.time) effort = hrEffort(st.time.data, st.heartrate.data); }
+        catch (e) { if (e.auth) throw e; if (/too many/.test(e.message)) streams = 99; }
+      }
+      if (effort == null && a.average_heartrate) { effort = Math.round(secs / 60 * ZW[zoneOf(a.average_heartrate, MX().v)]); how = 'avg'; }
+      if (effort == null) { effort = Math.round(secs / 60 * OPM[kind]); how = 'time'; }
+      const dup = list.findIndex(o => o.src === 'manual' && o.kind === kind && new Date(o.date).toDateString() === new Date(date).toDateString());
+      if (dup >= 0) list.splice(dup, 1); // a session added by hand is replaced by the Strava one
+      list.push({ id, date, kind, name: a.name || kind, secs, dist: Math.round(a.distance || 0), avgHr: a.average_heartrate ? Math.round(a.average_heartrate) : null, effort, how, src: 'strava' });
+      added++;
+    }
+    const seen = new Set(acts.map(a => 's' + a.id)); // deleted on Strava: gone here too
+    saveOther(list.filter(o => o.src !== 'strava' || o.date < after * 1000 || seen.has(o.id)));
+    stvSet({ ...stv(), synced: Date.now() });
+    const re = otherStarted();
+    if (manual || added) stvNote(`Strava is up to date: ${added ? `${added} new session${added > 1 ? 's' : ''}` : 'nothing new'}${skipped ? `, ${skipped} row${skipped > 1 ? 's' : ''} skipped because RowerLive already has ${skipped > 1 ? 'them' : 'it'}` : ''}.${re ? ' Your training cycle was updated to include them.' : ''}`, true);
+    effortChanged();
+  } catch (e) {
+    if (e.auth) { stvSet({ id: s.id, secret: s.secret }); stvNote('Strava access was removed or has expired. Tap Connect to Strava again.'); }
+    else stvNote(`Couldn't read Strava: ${stvErr(e)}.`);
+  } finally { stvBusy = false; if (!$('otherPanel').hidden) renderOther(); }
+}
+function otherStarted() { // first time other training appears: make the training cycle count it from this week
+  if (localStorage.getItem('rowerlive.otherIn') || !otherAll().length) return false;
+  try { localStorage.setItem('rowerlive.otherIn', String(Date.now()));
+    const c = JSON.parse(localStorage.getItem(CYCKEY)) || { weeks: {} }, ks = Object.keys(c.weeks);
+    if (ks.length <= 2) c.weeks = {}; else delete c.weeks[monday(Date.now())];
+    localStorage.setItem(CYCKEY, JSON.stringify(c)); } catch (e) {}
+  return true;
+}
+function effortChanged() {
+  if (!$('planPanel').hidden) renderRecs();
+  if (!$('weekPanel').hidden) renderWeek();
+  if (!$('historyPanel').hidden) renderHistory();
+}
+function renderOther() {
+  const s = stv(), on = !!s.refresh;
+  $('stvOff').hidden = on; $('stvOn').hidden = !on;
+  $('stvCb').textContent = location.hostname || 'georgeh82.github.io'; $('stvWeb').textContent = redirectUri();
+  if (!on) { $('stvId').value = s.id || ''; $('stvSecret').value = s.secret || ''; }
+  else $('stvState').textContent = `Connected${s.athlete ? ` as ${s.athlete}` : ''}. ${s.synced ? `Last read ${when(s.synced)}.` : ''} RowerLive reads your last 6 weeks of Strava activities each time you open it.`;
+  if (!$('oDate').value) { const d = new Date(); $('oDate').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+  const from = monday(Date.now()) - 5 * 7 * DAY, l = otherIn(from, Date.now() + 7 * DAY), ws = monday(Date.now()), wk = otherIn(ws, nextMon(ws));
+  $('oWeek').textContent = wk.length ? `This week: ${wk.length} session${wk.length > 1 ? 's' : ''}, ${fmtLen(Math.round(wk.reduce((a, o) => a + o.secs, 0) / 60))}, ${wk.reduce((a, o) => a + o.effort, 0)} effort points.` : 'Nothing this week yet.';
+  $('oList').innerHTML = !l.length ? '<p class="sub">No runs or other sessions in the last 6 weeks.</p>' : l.map(o => `<div class="orow"><b>${esc(o.kind)}${o.name && o.name !== o.kind ? ` · ${esc(o.name)}` : ''}</b>
+    <span class="sub">${esc(o.src === 'manual' ? new Date(o.date).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) : when(o.date))} · ${esc(fmtLen(Math.round(o.secs / 60)))}${o.dist ? ` · ${(o.dist / 1000).toFixed(1)} km` : ''}${o.avgHr ? ` · avg ${o.avgHr} bpm` : ''}${o.feel ? ` · ${esc(o.feel)}` : ''} · <b style="color:#c99bff">${o.effort} effort points</b> · ${o.src === 'strava' ? 'from Strava' : 'added by hand'}</span>
+    <button data-oid="${esc(o.id)}">Remove</button></div>`).join('');
+}
+$('bOther').addEventListener('click', () => { stvNote(''); renderOther(); $('otherPanel').hidden = false; });
+$('bOtherClose').addEventListener('click', () => { $('otherPanel').hidden = true; effortChanged(); });
+$('stvGo').addEventListener('click', stvConnect);
+$('stvSync').addEventListener('click', () => stvSync(true));
+$('stvOffB').addEventListener('click', async e => {
+  const b = e.target; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to disconnect'; return; }
+  const s = stv(); try { if (s.access) await fetch(`${STV}/oauth/deauthorize`, { method: 'POST', body: new URLSearchParams({ access_token: s.access }) }); } catch (err) {}
+  stvSet({ id: s.id, secret: s.secret }); b.dataset.sure = ''; b.textContent = 'Disconnect';
+  renderOther(); stvNote('Disconnected from Strava. Sessions already read stay in the list below; remove any you don\'t want counted.', true);
+});
+$('oAdd').addEventListener('click', () => {
+  const mins = Math.round(+$('oMin').value), [y, mo, d] = ($('oDate').value || '').split('-').map(Number), f = FEEL[+$('oFeel').value] || FEEL[1], kind = $('oType').value;
+  if (!(mins >= 5 && mins <= 600)) { stvNote('Enter how many minutes the session lasted.'); return; }
+  if (!y) { stvNote('Pick the date of the session.'); return; }
+  const list = loadOther(); list.push({ id: 'm' + Date.now(), date: new Date(y, mo - 1, d, 12).getTime(), kind, name: kind, secs: mins * 60, dist: 0, feel: f[0], effort: Math.round(mins * f[1]), src: 'manual' });
+  saveOther(list); const re = otherStarted(); $('oMin').value = '';
+  stvNote(`Added: ${kind}, ${fmtLen(mins)}, ${f[0].toLowerCase()}, ${Math.round(mins * f[1])} effort points.${re ? ' Your training cycle was updated to include it.' : ''}`, true); renderOther();
+});
+$('oList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-oid]'); if (!b) return;
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again'; return; }
+  const list = loadOther(), i = list.findIndex(o => o.id === b.dataset.oid); if (i < 0) return;
+  if (list[i].src === 'strava') list[i].hidden = true; else list.splice(i, 1); // hidden so the next Strava read doesn't add it back
+  saveOther(list); renderOther();
+});
+
 // ---- Build your own workout, saved to My workouts
 const CUSTKEY = 'rowerlive.custom';
 const loadMine = () => { try { return JSON.parse(localStorage.getItem(CUSTKEY)) || []; } catch (e) { return []; } };
@@ -1556,11 +1760,11 @@ function weekData(ws, log) {
   const days = [...Array(7)].map((_, i) => list.filter(r => r.date >= ws + i * DAY && r.date < ws + (i + 1) * DAY).reduce((a, r) => a + r.secs, 0));
   const mix = {}; list.forEach(r => { const t = planType(r); mix[t] = (mix[t] || 0) + 1; });
   let best = null; list.forEach((r, i) => { if (!best || scores[i] > best.score) best = { r, score: scores[i] }; });
-  return { ws, list, n: list.length, secs: sum('secs'), dist: sum('dist'), kcal: sum('kcal'), score: mean(scores), wpb: mean(wpb), days, mix, best };
+  return { ws, list, n: list.length, secs: sum('secs'), dist: sum('dist'), kcal: sum('kcal'), score: mean(scores), wpb: mean(wpb), days, mix, best, oth: otherIn(ws, we) };
 }
 function weekCoach(cur, prev) {
   const notes = [], tips = [], plan = [];
-  if (!cur.n) { notes.push('No workouts this week.'); tips.push('Start small: a 20-minute Endurance session on Easy is a good restart.'); }
+  if (!cur.n) { notes.push(cur.oth.length ? 'No rows this week.' : 'No workouts this week.'); tips.push(cur.oth.length ? 'Your other training counts, but add a short Endurance row to keep your rowing going.' : 'Start small: a 20-minute Endurance session on Easy is a good restart.'); }
   else {
     notes.push(`${cur.n} workout${cur.n > 1 ? 's' : ''}, ${fmtLen(Math.round(cur.secs / 60))} of rowing and ${(cur.dist / 1000).toFixed(1)} km.`);
     if (prev.n) {
@@ -1579,6 +1783,9 @@ function weekCoach(cur, prev) {
     if (cur.score >= 80) tips.push('Your scores are high: try one difficulty level up on your favourite session.');
     if (types.length === 1 && cur.n >= 3) tips.push(`Mix it up: you only did ${types[0]} this week.`);
   }
+  if (cur.oth.length) { const k = {}; cur.oth.forEach(o => k[o.kind] = (k[o.kind] || 0) + 1);
+    notes.push(`Plus ${Object.entries(k).map(([t, c]) => `${c} ${t.toLowerCase()}${c > 1 ? (t === 'Gym' ? ' sessions' : t === 'Other' ? ' sessions' : 's') : (t === 'Gym' || t === 'Other' ? ' session' : '')}`).join(', ')}: ${fmtLen(Math.round(cur.oth.reduce((a, o) => a + o.secs, 0) / 60))}, ${cur.oth.reduce((a, o) => a + o.effort, 0)} effort points.`);
+    if (cur.n + cur.oth.length >= 6) tips.push(`${cur.n + cur.oth.length} sessions in one week is a lot. Make sure at least one day is a full rest day.`); }
   // Suggested plan for next week: keep about this week's typical length, balance hard and easy.
   if (!tips.length) tips.push('Great balance this week. Keep it going.');
   return { notes, tips, plan };
@@ -1608,9 +1815,9 @@ function renderWeek() {
     el.querySelector('i').style.height = `${s / mx * 100}%`; el.querySelector('.dn').textContent = names[i]; return el; }));
   const ul = (el, items) => el.replaceChildren(...items.map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
   ul($('wkNotes'), c.notes); ul($('wkTips'), c.tips); { const thisMon = monday(Date.now()), dW = cycleWeek(ws, log), nws = nextMon(ws), dN = cycleWeek(nws, log);
-    cycleBar($('wkCycle'), dW, weekEffort(ws, log));
+    cycleBar($('wkCycle'), dW, weekEffort(ws, log), otherEff(ws, nextMon(ws)));
     $('wkNextPhase').textContent = `${phaseName(dN)}, target ${dN.target} effort points${nws > thisMon ? ' (final on Monday)' : ''}`;
-    ul($('wkPlan'), weekSessions(dN, ws, log).map(p => p.text)); $('wkNextWhy').textContent = dN.reason; }
+    const wsN = weekSessions(dN, ws, log); ul($('wkPlan'), wsN.map(p => p.text)); $('wkNextWhy').textContent = dN.reason + (wsN.otherNote ? ' ' + wsN.otherNote : ''); }
   $('wkMix').textContent = cur.n ? Object.entries(cur.mix).map(([t, k]) => `${t} ×${k}`).join(' · ') : '';
   $('wkBest').textContent = cur.best ? `Best session: ${cur.best.r.name || 'Free row'}, ${when(cur.best.r.date)}, score ${cur.best.score}` : '';
   try { if (weekOff === 1) localStorage.setItem('rowerlive.weekSeen', String(ws)); } catch (e) {}
@@ -1658,7 +1865,7 @@ function renderHistory() {
   effMedW = null;
   const log = loadLog(), P = periods(histMode, 12);
   P.forEach(p => { const l = log.filter(r => r.date >= p.s && r.date < p.e);
-    p.n = l.length; p.secs = l.reduce((a, r) => a + r.secs, 0); p.dist = l.reduce((a, r) => a + r.dist, 0); p.eff = l.reduce((a, r) => a + effortOf(r), 0); });
+    p.n = l.length; p.secs = l.reduce((a, r) => a + r.secs, 0); p.dist = l.reduce((a, r) => a + r.dist, 0); p.oth = otherEff(p.s, p.e); p.eff = l.reduce((a, r) => a + effortOf(r), 0) + p.oth; });
   const si = histSel != null && histSel < P.length ? histSel : P.length - 1, cur = P[si], prev = P[si - 1];
   document.querySelectorAll('#hsMode button').forEach(b => b.classList.toggle('sel', b.dataset.mode === histMode));
   $('hsPeriod').textContent = cur.long + (si === P.length - 1 ? (histMode === 'week' ? ' (this week)' : ' (this month)') : '');
@@ -1667,24 +1874,26 @@ function renderHistory() {
   const hrs = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : `${Math.round(s / 60)} min`;
   const km = d => `${(d / 1000).toFixed(1)} km`;
   const tiles = [['Time rowed', hrs(cur.secs), chg(cur.secs, prev?.secs, hrs)], ['Distance', km(cur.dist), chg(cur.dist, prev?.dist, km)],
-    ['Workouts', String(cur.n), prev ? `${prev.n} the ${histMode} before` : ''], ['Effort points', String(cur.eff), chg(cur.eff, prev?.eff, String)]];
+    ['Workouts', String(cur.n), prev ? `${prev.n} the ${histMode} before` : ''], ['Effort points', String(cur.eff), [chg(cur.eff, prev?.eff, String), cur.oth ? `incl. ${cur.oth} from running and other` : ''].filter(Boolean).join(' · ')]];
   $('hsStats').replaceChildren(...tiles.map(([l, v, d]) => { const el = document.createElement('div'); el.className = 'mini';
     el.innerHTML = '<div class="lab"></div><div class="v"></div><div class="sub"></div>'; el.children[0].textContent = l; el.children[1].textContent = v; el.children[2].textContent = d; return el; }));
-  const chart = (id, title, val, fmt, col) => {
-    const mx = Math.max(...P.map(val), 0) || 1, box = $(id);
+  const chart = (id, title, val, fmt, col, part) => {
+    const mx = Math.max(...P.map(val), 0) || 1, box = $(id), stk = part && P.some(p => part(p) > 0);
     box.innerHTML = '<h3></h3><div class="hbars"></div>'; box.querySelector('h3').textContent = title;
+    if (stk) box.querySelector('h3').insertAdjacentHTML('afterend', `<div class="hleg"><span><i style="background:${col}"></i>Rowing</span><span><i style="background:#c99bff"></i>Running and other</span></div>`);
     box.querySelector('.hbars').replaceChildren(...P.map((p, i) => { const b = document.createElement('button'); b.className = 'hb' + (i === si ? ' on' : ''); b.dataset.i = i;
       b.setAttribute('aria-label', `${p.long}: ${fmt(val(p))}`);
-      b.innerHTML = '<span class="hv"></span><span class="hcol"><i></i></span><span class="hl"></span>';
+      b.innerHTML = `<span class="hv"></span><span class="hcol${stk ? ' stk' : ''}">${stk ? '<i class="o"></i>' : ''}<i></i></span><span class="hl"></span>`;
       b.querySelector('.hv').textContent = i === si || (val(p) === mx && val(p) > 0) ? fmt(val(p)) : '';
-      const bar = b.querySelector('i'); bar.style.height = `${val(p) / mx * 100}%`; bar.style.background = col;
+      const o = stk ? part(p) : 0, bar = b.querySelector('i:last-child'); bar.style.height = `${(val(p) - o) / mx * 100}%`; bar.style.background = col;
+      if (stk) { const ob = b.querySelector('i.o'); ob.style.height = `${o / mx * 100}%`; if (!o) ob.style.display = 'none'; if (o) b.setAttribute('aria-label', `${p.long}: ${fmt(val(p))}, of which ${fmt(o)} running and other`); }
       b.querySelector('.hl').textContent = histMode === 'month' || box.clientWidth > 560 || i === si || (P.length - 1 - i) % 2 === 0 ? p.short : ''; return b; }));
   };
   chart('hsTime', 'Hours rowed', p => p.secs / 3600, v => v ? (v < 1 ? `${Math.round(v * 60)} min` : `${v.toFixed(1)} h`) : '0', '#19c3b2');
   chart('hsDist', 'Distance (km)', p => p.dist / 1000, v => v ? v.toFixed(1) : '0', '#7ec8ff');
-  chart('hsEff', 'Effort points', p => p.eff, v => String(Math.round(v)), '#f2b33d');
-  const tot = P.reduce((a, p) => ({ secs: a.secs + p.secs, dist: a.dist + p.dist, eff: a.eff + p.eff, n: a.n + p.n }), { secs: 0, dist: 0, eff: 0, n: 0 });
-  $('hsTotal').textContent = `Last 12 ${histMode}s: ${tot.n} workouts, ${hrs(tot.secs)}, ${(tot.dist / 1000).toFixed(1)} km, ${tot.eff} effort points. Tap a bar to see that ${histMode}.`;
+  chart('hsEff', 'Effort points', p => p.eff, v => String(Math.round(v)), '#f2b33d', p => p.oth);
+  const tot = P.reduce((a, p) => ({ secs: a.secs + p.secs, dist: a.dist + p.dist, eff: a.eff + p.eff, oth: a.oth + p.oth, n: a.n + p.n }), { secs: 0, dist: 0, eff: 0, oth: 0, n: 0 });
+  $('hsTotal').textContent = `Last 12 ${histMode}s: ${tot.n} workouts, ${hrs(tot.secs)}, ${(tot.dist / 1000).toFixed(1)} km, ${tot.eff} effort points${tot.oth ? ` (${tot.oth} of them from running and other training)` : ''}. Tap a bar to see that ${histMode}.`;
 }
 $('hsMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; histMode = b.dataset.mode; histSel = null; renderHistory(); });
 $('histBody').addEventListener('click', e => { const b = e.target.closest('.hb'); if (!b) return; histSel = +b.dataset.i; renderHistory(); });
@@ -1784,7 +1993,7 @@ function effPerMin(name, log) {
   const l = log.filter(r => planType(r) === name && r.secs >= 300).slice(0, 5);
   return l.length >= 2 ? l.reduce((a, r) => a + effortOf(r) / (r.secs / 60), 0) / l.length : EPM[name] || 2.5;
 }
-const weekEffort = (ws, log) => log.filter(r => r.date >= ws && r.date < nextMon(ws)).reduce((a, r) => a + effortOf(r), 0);
+const weekEffort = (ws, log) => log.filter(r => r.date >= ws && r.date < nextMon(ws)).reduce((a, r) => a + effortOf(r), 0) + otherEff(ws, nextMon(ws));
 function tiredSigns(ws, log) {
   const a = weekData(ws, log), b = weekData(ws - 7 * DAY, log), why = [];
   if (a.score != null && b.score != null && b.score - a.score >= 10) why.push(`your coach scores dropped ${Math.round(b.score - a.score)} points`);
@@ -1830,16 +2039,21 @@ function weekSessions(d, refWs, log) { // sessions for a week, sized so their ef
     ? [['recovery', 20, 0], [hadHr ? 'hrz' : 'endurance', typical, 0], ['hiit', 15, 0]]
     : [['hiit', typical, lv], ['endurance', typical + 10, 0], [ref.mix['Power strokes'] ? 'pyramid' : 'power', typical, lv]];
   const nm = id => TYPES.find(t => t.id === id).name, est = it => it.reduce((a, [t, mn]) => a + mn * effPerMin(nm(t), log), 0);
-  const f = d.target / Math.max(1, est(items)), long = t => t === 'endurance' || t === 'hrz';
+  // leave room for the running and other training you usually do (average of the last 3 weeks, or this week's so far if more)
+  const tws = nextMon(refWs), avgO = [0, 1, 2].reduce((a, k) => { const s = monday(refWs - k * 7 * DAY + 12 * 3600e3); return a + otherEff(s, nextMon(s)); }, 0) / 3;
+  const oth = Math.round(Math.max(avgO, otherEff(tws, nextMon(tws)))), rowT = Math.max(d.target * .4, d.target - oth);
+  const f = rowT / Math.max(1, est(items)), long = t => t === 'endurance' || t === 'hrz';
   items = items.map(([t, mn, l]) => [t, Math.max(15, Math.min(long(t) ? 120 : 60, Math.round(mn * f / 5) * 5)), l]);
-  const gap = d.target - est(items);
-  if (d.phase === 'build' && gap > d.target * .15) items.push(['endurance', Math.max(20, Math.min(90, Math.round(gap / effPerMin('Endurance', log) / 5) * 5)), 0]);
-  return items.map(([type, minutes, level]) => ({ type, minutes, level, effort: Math.round(minutes * effPerMin(nm(type), log)), text: `${nm(type)}, ${fmtLen(minutes)}, ${LEVELS[level]}` }));
+  const gap = rowT - est(items);
+  if (d.phase === 'build' && gap > rowT * .15) items.push(['endurance', Math.max(20, Math.min(90, Math.round(gap / effPerMin('Endurance', log) / 5) * 5)), 0]);
+  const out = items.map(([type, minutes, level]) => ({ type, minutes, level, effort: Math.round(minutes * effPerMin(nm(type), log)), text: `${nm(type)}, ${fmtLen(minutes)}, ${LEVELS[level]}` }));
+  out.other = oth; out.otherNote = oth ? `Rowing is sized to about ${Math.round(rowT)} points, leaving room for about ${oth} points of running and other training.` : '';
+  return out;
 }
-function cycleBar(el, d, done) {
+function cycleBar(el, d, done, oth) {
   const pc = Math.min(100, Math.round(done / Math.max(1, d.target) * 100));
   el.innerHTML = '<div class="cyhead"><b></b><span></span></div><div class="cybar"><i></i></div><div class="sub cywhy"></div>';
-  el.querySelector('b').textContent = phaseName(d); el.querySelector('span').textContent = `${done} of ${d.target} effort points`;
+  el.querySelector('b').textContent = phaseName(d); el.querySelector('span').textContent = `${done} of ${d.target} effort points${oth ? ` (${oth} from running and other training)` : ''}`;
   el.querySelector('i').style.width = pc + '%'; el.querySelector('.cybar').classList.toggle('rest', d.phase === 'rest');
   el.querySelector('.cywhy').textContent = d.reason + (d.phase === 'rest' && done > d.target * 1.15 ? ' You\'re over the rest target: try to keep the remaining sessions easy, because rest weeks are when you actually get fitter.' : d.phase === 'build' && done >= d.target ? ' Target reached, nice work.' : '');
 }
@@ -1848,7 +2062,8 @@ function cycleBar(el, d, done) {
 function renderRecs() {
   const log = loadLog(), ws = monday(Date.now());
   const dec = cycleWeek(ws, log), items = weekSessions(dec, ws - 7 * DAY, log), thisWeek = log.filter(r => r.date >= ws);
-  cycleBar($('pCycle'), dec, weekEffort(ws, log));
+  cycleBar($('pCycle'), dec, weekEffort(ws, log), otherEff(ws, nextMon(ws)));
+  if (items.otherNote) $('pCycle').querySelector('.cywhy').textContent += ' ' + items.otherNote;
   const used = new Set();
   $('pRecs').replaceChildren(...items.map(it => {
     const name = TYPES.find(t => t.id === it.type).name, doneR = thisWeek.find((r, i) => !used.has(i) && planType(r) === name && (used.add(i) || true));
@@ -2067,7 +2282,7 @@ async function checkUpdate() {
     if (b && b !== BUILD) { updReady = true; newBuild = b; applyUpdate(); }
   } catch (e) {}
 }
-const panelOpen = () => ['historyPanel', 'planPanel', 'logPanel', 'histPanel', 'coachPanel', 'weekPanel', 'pbPanel', 'hrPanel'].some(id => !$(id).hidden);
+const panelOpen = () => ['historyPanel', 'planPanel', 'logPanel', 'histPanel', 'coachPanel', 'weekPanel', 'pbPanel', 'hrPanel', 'otherPanel'].some(id => !$(id).hidden);
 function applyUpdate() {
   if (!updReady) return;
   let tried = ''; try { tried = sessionStorage.getItem('rl.reloadFor') || ''; } catch (e) {}
@@ -2080,6 +2295,8 @@ checkUpdate();
 render();
 autoConnect();
 if (offerResume() === false) backupReminder();
+stvReturn().then(back => { const s = stv(); if (!back && s.refresh && Date.now() - (s.synced || 0) > 30 * 60e3) stvSync(false); });
+document.addEventListener('visibilitychange', () => { const s = stv(); if (!document.hidden && s.refresh && !(w && w.running) && Date.now() - (s.synced || 0) > 30 * 60e3) stvSync(false); });
 }
 </script>
 </body>
