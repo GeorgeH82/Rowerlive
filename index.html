@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="rl-build" content="20261207222437">
+<meta name="rl-build" content="20261208221512">
 <title>RowerLive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -131,10 +131,14 @@ td.up{color:#7ef0c8}td.down{color:#ffb35c}
 #hrPanel[hidden]{display:none}
 #otherPanel{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;padding:16px max(3vw,16px) 28px}
 #otherPanel[hidden],#stvOff[hidden],#stvOn[hidden],#stvNote:empty{display:none}
+#syncPanel{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;padding:16px max(3vw,16px) 28px}
+#syncPanel[hidden],#synOff[hidden],#synOn[hidden],#synNote:empty{display:none}
+#syncPanel h3{font-size:14px;color:var(--teal);margin:20px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+#syncPanel ol{margin:6px 0;padding-left:22px;line-height:1.5}#syncPanel li{margin:5px 0}#syncPanel a{color:#7ec8ff}#syncPanel code{color:var(--ink);background:var(--panel);padding:1px 6px;border-radius:6px;font-weight:600}
 #otherPanel h3{font-size:14px;color:var(--teal);margin:20px 0 6px;text-transform:uppercase;letter-spacing:.04em}
 #otherPanel ol{margin:6px 0;padding-left:22px;line-height:1.5}#otherPanel li{margin:5px 0}#otherPanel a{color:#7ec8ff}#otherPanel code{color:var(--ink);background:var(--panel);padding:1px 6px;border-radius:6px;font-weight:600;word-break:break-all}
 .hrform select{font:600 16px Inter,sans-serif;min-height:44px;background:var(--panel);color:var(--ink);border:1px solid #23505e;border-radius:10px;padding:0 10px}
-.hrform #stvId{width:130px}.hrform #stvSecret{width:min(360px,80vw)}.hrform #oMin{width:100px}.hrform #oDate{width:170px}
+.hrform #synTok{width:min(420px,80vw)}.hrform #stvId{width:130px}.hrform #stvSecret{width:min(360px,80vw)}.hrform #oMin{width:100px}.hrform #oDate{width:170px}
 .olist{display:flex;flex-direction:column;gap:6px}.orow{display:flex;gap:6px 12px;align-items:center;background:var(--panel);border-radius:12px;padding:8px 12px;flex-wrap:wrap}.orow>b{flex:1 1 200px}.orow .sub{white-space:normal;flex:1 1 100%;order:3}
 .hb .hcol.stk{flex-direction:column;justify-content:flex-end}.hb .hcol.stk i.o{background:#c99bff;margin-bottom:2px}.hb .hcol.stk i.o+i{border-radius:0}
 .hleg{display:flex;gap:14px;font-size:13px;color:var(--mute);margin:-2px 0 6px}.hleg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;opacity:.8}
@@ -248,7 +252,7 @@ main{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,m
 .chartview #chartView{padding:0 12px 10px;gap:8px}
 .strip{gap:6px}.mini{padding:4px 8px;border-radius:12px}.mini .lab{font-size:11px}.mini .v{font-size:26px}
 .chartbox{min-height:180px;border-radius:14px}
-#planPanel,#coachPanel,#hrPanel,#otherPanel,#historyPanel,#pbPanel,#weekPanel{padding:12px 12px 24px}
+#planPanel,#coachPanel,#hrPanel,#otherPanel,#syncPanel,#historyPanel,#pbPanel,#weekPanel{padding:12px 12px 24px}
 #logPanel,#histPanel{padding:12px}
 #coTitle,#wkTitle,#logPanel h2,#historyPanel h2{flex:1 1 100%!important}
 #logPanel .top button,#weekPanel h2~button,#hsMode button,#bHistoryClose{padding:0 12px;font-size:15px}
@@ -294,7 +298,7 @@ main{gap:8px;padding:0 12px 8px}
 .chartview #chartView{padding:0 12px 8px;gap:6px}
 .strip{gap:6px}.mini{padding:4px 8px;border-radius:10px}.mini .lab{font-size:11px}.mini .v{font-size:24px}
 .chartbox{min-height:120px;border-radius:12px}
-#planPanel,#coachPanel,#hrPanel,#otherPanel,#historyPanel,#pbPanel,#weekPanel{padding:10px 14px 20px}
+#planPanel,#coachPanel,#hrPanel,#otherPanel,#syncPanel,#historyPanel,#pbPanel,#weekPanel{padding:10px 14px 20px}
 #logPanel,#histPanel{padding:10px 14px}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .planbar{padding:8px 0}
@@ -322,6 +326,7 @@ main{gap:8px;padding:0 12px 8px}
       <button id="bPBs">Personal bests</button>
       <button id="bHrZ">Heart rate zones</button>
       <button id="bOther">Running &amp; Strava</button>
+      <button id="bSync">Sync devices</button>
       <button id="bHr">Add heart strap</button>
       <button id="bAll">Show all Bluetooth devices</button>
       <button id="bDemo">Demo mode</button>
@@ -459,6 +464,31 @@ main{gap:8px;padding:0 12px 8px}
   <p class="sub" id="oWeek" style="white-space:normal"></p>
   <div class="olist" id="oList"></div>
 </section>
+<section id="syncPanel" hidden aria-label="Sync between devices">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Sync your iPad and iPhone</h2><button class="primary" id="bSyncClose">Close</button></div>
+  <p class="sub" style="white-space:normal">With sync on, every row, run, saved workout, heart rate setting and training week shows up on both devices by itself. RowerLive keeps the shared copy in an unlisted note (a "secret gist") on your free GitHub account. It isn't listed anywhere, so nobody else can find it.</p>
+  <p class="sub" id="synNote" style="white-space:normal;font-weight:600" aria-live="polite"></p>
+  <div id="synOff">
+    <h3>Turn sync on (once on each device)</h3>
+    <p class="sub" style="white-space:normal">Do it on your iPad first, so its training cycle is the one both devices follow.</p>
+    <ol>
+      <li>Open <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=RowerLive%20sync" target="_blank" rel="noopener">this GitHub page</a> and log in to GitHub if it asks.</li>
+      <li>Under <b>Expiration</b>, choose <b>No expiration</b>. Leave the <b>gist</b> box ticked and nothing else.</li>
+      <li>Scroll to the bottom and tap <b>Generate token</b>. Tap the copy button next to the long code that starts with <code>ghp_</code>.</li>
+      <li>Come back here, paste the code in the box below and tap <b>Turn on sync</b>.</li>
+    </ol>
+    <p class="sub" style="white-space:normal">On your second device, you don't need a new code: on the first device tap <b>Copy code for my other device</b>, then paste it here. If pasting across devices doesn't work, make a second code on the other device with the same steps.</p>
+    <div class="hrform">
+      <label>Sync code<input id="synTok" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_..."></label>
+      <button class="primary" id="synGo">Turn on sync</button>
+    </div>
+  </div>
+  <div id="synOn">
+    <p id="synState" style="white-space:normal"></p>
+    <div class="hrform" style="margin:6px 0"><button class="primary" id="synNow">Sync now</button><button id="synCopy">Copy code for my other device</button><button id="synOffB">Turn off sync on this device</button></div>
+    <p class="sub" style="white-space:normal">RowerLive syncs when you open it, every few minutes while it's open, and straight after each workout. Strava stays connected only on the device where you set it up; the runs it reads still show up on both.</p>
+  </div>
+</section>
 <section id="planPanel" hidden aria-label="Choose a workout">
   <div class="top" style="display:flex;gap:12px;align-items:center"><h2 style="font:700 28px/1.05 'Barlow Condensed',sans-serif;margin:0;flex:1">Choose a workout</h2><button id="bPlanClose">Close</button></div>
   <h3>This week's plan from your coach</h3><div class="cycle" id="pCycle"></div><div class="cards" id="pRecs"></div>
@@ -518,6 +548,23 @@ const FTMS = uuid('1826'), ROWER_DATA = uuid('2ad1'), CONTROL = uuid('2ad9'), HR
 const errText = e => (e && (e.message || e.name)) || (typeof e === 'string' ? e : '') || (() => { try { return JSON.stringify(e); } catch (x) { return String(e); } })() || 'unknown error';
 const cancelled = e => /cancel|NotFound|no device|chooser/i.test(errText(e)) || (e && e.name === 'NotFoundError');
 const $ = id => document.getElementById(id);
+// ---- Change tracking for sync: note when a synced setting changes on this device, and sync a few seconds later.
+const SYNCKEYS = ['rowerlive.pick', 'rowerlive.hr', 'rowerlive.cycle', 'rowerlive.otherIn', 'rowerlive.weekSeen'];
+const SYNCED = new Set([...SYNCKEYS, 'rowerlive.workouts', 'rowerlive.other', 'rowerlive.custom']);
+const rawSet = Storage.prototype.setItem, rawRemove = Storage.prototype.removeItem;
+let synWriting = false, synTimer = null, synReady = false;
+function synTouched(k) {
+  if (SYNCKEYS.includes(k)) { try { const s = JSON.parse(localStorage.getItem('rowerlive.sync')) || {}; if (s.gist) { s.t = { ...(s.t || {}), [k]: Date.now() }; rawSet.call(localStorage, 'rowerlive.sync', JSON.stringify(s)); } } catch (e) {} }
+  if (synReady) syncSoon();
+}
+Storage.prototype.setItem = function (k, v) {
+  const track = this === localStorage && !synWriting && SYNCED.has(k), old = track ? this.getItem(k) : null;
+  rawSet.call(this, k, v); if (track && old !== String(v)) synTouched(k);
+};
+Storage.prototype.removeItem = function (k) {
+  const track = this === localStorage && !synWriting && SYNCED.has(k), old = track ? this.getItem(k) : null;
+  rawRemove.call(this, k); if (track && old != null) synTouched(k);
+};
 let m = {}, strapHr = null, lastData = 0, rowerDev = null, hrDev = null, demoTimer = null, demoT0 = 0, wakeLock = null;
 
 const pace = s => (s > 0 && s < 3600) ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '--:--';
@@ -2278,6 +2325,152 @@ $('bReset').addEventListener('click', () => { if (w && w.running) { showMsg('Sto
 $('bStop').addEventListener('click', disconnect);
 setInterval(() => { pills(); if (w && w.running) render(); if (rowerDev && lastData) setStatus(Date.now() - lastData < 5000 ? `Live from ${rowerDev.name || 'rower'}` : 'Connected, waiting for data. Start rowing.', Date.now() - lastData < 5000); }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (rowerDev || demoTimer)) keepAwake(); });
+// ---- Sync between devices: everything worth keeping goes to a private (secret) GitHub gist, merged record by record.
+const SYNKEY = 'rowerlive.sync', GH = 'https://api.github.com', SYNFILE = 'rowerlive.json';
+const syn = () => { try { return JSON.parse(localStorage.getItem(SYNKEY)) || {}; } catch (e) { return {}; } };
+const synSet = s => { try { rawSet.call(localStorage, SYNKEY, JSON.stringify(s)); } catch (e) {} };
+const SYNLISTS = { w: { key: 'rowerlive.workouts', id: r => r && typeof r.date === 'number' ? String(r.date) : null },
+  o: { key: 'rowerlive.other', id: r => r && r.id ? String(r.id) : null },
+  c: { key: 'rowerlive.custom', id: r => r && r.id ? String(r.id) : null } };
+function hashOf(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + s.length.toString(36); }
+let synBusy = false, synAgain = false;
+const synNote = (t, ok) => { $('synNote').textContent = t || ''; $('synNote').style.color = ok ? '#7ef0c8' : ''; };
+async function gh(path, opt = {}) {
+  const s = syn(), r = await fetch(path.startsWith('http') ? path : GH + path, { ...opt, cache: 'no-store',
+    headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${opt.token || s.token}`, ...(opt.body ? { 'Content-Type': 'application/json' } : {}) } });
+  if (r.status === 401) { const e = new Error('GitHub did not accept the sync code (it may have been deleted or expired)'); e.auth = true; throw e; }
+  if (r.status === 403 || r.status === 404) { const e = new Error(r.status === 404 ? 'the sync copy was not found, or the code has no gist permission' : 'GitHub refused (too many requests, or the code has no gist permission)'); e.code = r.status; throw e; }
+  if (!r.ok) throw new Error(`GitHub error ${r.status}`);
+  return r.status === 204 ? null : r.json();
+}
+async function readGist(id) {
+  const g = await gh(`/gists/${id}`), files = {};
+  for (const [n, f] of Object.entries(g.files || {})) {
+    let txt = f.content;
+    if (f.truncated || txt == null) { const r = await fetch(f.raw_url, { cache: 'no-store' }); if (!r.ok) throw new Error('could not read the sync copy'); txt = await r.text(); }
+    files[n] = txt;
+  }
+  return files;
+}
+const monthOf = t => { const d = new Date(t); return `w-${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}.json`; };
+async function syncNow(manual) {
+  const s0 = syn(); if (!s0.token || !s0.gist) return;
+  if (synBusy) { synAgain = true; return; }
+  if (w && w.running && !manual) return;
+  synBusy = true; if (manual) synNote('Syncing...');
+  try {
+    const files = await readGist(s0.gist);
+    let meta = {}; try { meta = JSON.parse(files[SYNFILE] || '{}') || {}; } catch (e) {}
+    const remote = { w: [], o: Array.isArray(meta.other) ? meta.other : [], c: Array.isArray(meta.custom) ? meta.custom : [] };
+    for (const [n, txt] of Object.entries(files)) if (/^w-\d{4}-\d\d\.json$/.test(n)) { try { const a = JSON.parse(txt); if (Array.isArray(a)) remote.w.push(...a); } catch (e) {} }
+    // From here to the local writes nothing awaits, so no local change can slip in between.
+    const s = syn(), first = !s.base, base = s.base || {}, now = Date.now(), dead = { ...(meta.dead || {}) }, newBase = {}, out = {}, got = { w: 0, o: 0, c: 0 };
+    let localChanged = false;
+    for (const [k, L] of Object.entries(SYNLISTS)) {
+      let loc; try { loc = JSON.parse(localStorage.getItem(L.key)) || []; } catch (e) { loc = []; }
+      const lm = new Map(), rm = new Map(), b = base[k] || {};
+      for (const r of loc) { const id = L.id(r); if (id != null) lm.set(id, r); }
+      for (const r of remote[k]) { const id = L.id(r); if (id != null) rm.set(id, r); }
+      if (!first) for (const id of Object.keys(b)) if (!lm.has(id)) dead[`${k}:${id}`] = now; // deleted on this device
+      const res = [];
+      for (const id of new Set([...lm.keys(), ...rm.keys()])) {
+        const l = lm.get(id), r = rm.get(id), dk = `${k}:${id}`;
+        if (l && !first && !(id in b) && dead[dk]) delete dead[dk]; // added back here (e.g. restored from a backup)
+        if (dead[dk]) continue;
+        let v;
+        if (l && r) { v = !first && b[id] !== hashOf(JSON.stringify(l)) ? l : r; if (k === 'o' && (l.hidden || r.hidden)) v = { ...v, hidden: true }; }
+        else v = l || r;
+        if (!l) got[k]++;
+        res.push(v);
+      }
+      if (k === 'c') { const pos = new Map(loc.map((r, i) => [L.id(r), i])); res.sort((a, b2) => (pos.get(L.id(a)) ?? -1) - (pos.get(L.id(b2)) ?? -1)); }
+      else res.sort((a, b2) => (b2.date || 0) - (a.date || 0));
+      out[k] = k === 'o' ? res.slice(0, 500) : res;
+      newBase[k] = Object.fromEntries(out[k].map(r => [L.id(r), hashOf(JSON.stringify(r))]));
+    }
+    for (const [dk, t] of Object.entries(dead)) if (now - t > 400 * DAY) delete dead[dk];
+    // Settings: whichever device changed it last wins. A device joining takes the shared copy.
+    const keys = { ...(meta.keys || {}) }, t = { ...(s.t || {}) }, setLocal = {};
+    for (const k of SYNCKEYS) {
+      const lt = first ? 0 : (t[k] || 0), rk = keys[k], lv = localStorage.getItem(k);
+      if (rk && rk.t > lt) { if (rk.v !== lv) setLocal[k] = rk.v; t[k] = rk.t; }
+      else if (lv != null || lt) keys[k] = { t: lt || now, v: lv };
+    }
+    // Write this device's copy.
+    synWriting = true;
+    try {
+      for (const [k, L] of Object.entries(SYNLISTS)) {
+        const j = JSON.stringify(out[k]);
+        if (j !== (localStorage.getItem(L.key) || '[]')) { localStorage.setItem(L.key, j); localChanged = true; }
+      }
+      for (const [k, v] of Object.entries(setLocal)) { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); localChanged = true; }
+    } catch (e) { throw new Error("this device's storage is full"); }
+    finally { synWriting = false; }
+    if (localChanged) { mxCache = null; othCache = null; if (setLocal['rowerlive.pick']) { try { pick = JSON.parse(setLocal['rowerlive.pick']) || pick; } catch (e) {} } }
+    // Send what changed.
+    const want = { [SYNFILE]: JSON.stringify({ app: 'RowerLive sync', v: 1, other: out.o, custom: out.c, dead, keys }) };
+    const byMonth = {}; for (const r of out.w) (byMonth[monthOf(r.date)] = byMonth[monthOf(r.date)] || []).push(r);
+    for (const [n, a] of Object.entries(byMonth)) want[n] = JSON.stringify(a);
+    const patch = {};
+    for (const [n, txt] of Object.entries(want)) if (files[n] !== txt) patch[n] = { content: txt };
+    for (const n of Object.keys(files)) if (!(n in want) && /^w-/.test(n)) patch[n] = null;
+    if (Object.keys(patch).length) await gh(`/gists/${s0.gist}`, { method: 'PATCH', body: JSON.stringify({ files: patch }) });
+    const s2 = syn(); synSet({ ...s2, base: { w: newBase.w, o: newBase.o, c: newBase.c }, t: { ...(s2.t || {}), ...t }, last: Date.now(), err: '' });
+    const n = got.w + got.o + got.c;
+    if (localChanged) { if (!$('logPanel').hidden) renderLog(); effortChanged(); if (!$('planPanel').hidden) renderPicker(); render(); }
+    if (got.w && !first) showMsg(`Synced: ${got.w} workout${got.w > 1 ? 's' : ''} from your other device.`, true);
+    if (manual || first) synNote(first ? `Sync is on. ${out.w.length} workout${out.w.length === 1 ? '' : 's'} on this device now${got.w ? `, including ${got.w} from your other device` : ''}.` : `Up to date${n ? `: ${n} new item${n > 1 ? 's' : ''} from your other device` : ''}.`, true);
+  } catch (e) {
+    const s = syn(); synSet({ ...s, err: errText(e) });
+    if (manual) synNote(`Couldn't sync: ${errText(e)}.`);
+    if (e.auth) synNote('GitHub no longer accepts the sync code. Make a new one (steps below) and paste it in.');
+  } finally {
+    synBusy = false; if (!$('syncPanel').hidden) renderSync();
+    if (synAgain) { synAgain = false; setTimeout(() => syncNow(false), 1500); }
+  }
+}
+function syncSoon() { const s = syn(); if (!s.token || !s.gist) return; clearTimeout(synTimer); synTimer = setTimeout(() => syncNow(false), 5000); }
+async function syncConnect(raw) {
+  const tok = ((raw || '').match(/github_pat_[A-Za-z0-9_]+|gh[pousr]_[A-Za-z0-9]+/) || [])[0] || (raw || '').trim();
+  if (!tok || /\s/.test(tok)) { synNote('Paste the code from GitHub first. It starts with ghp_.'); return; }
+  synNote('Checking the code with GitHub...');
+  try {
+    const me = await gh('/user', { token: tok });
+    let id = null;
+    for (let p = 1; p <= 5 && !id; p++) {
+      const l = await gh(`/gists?per_page=100&page=${p}`, { token: tok });
+      const g = l.find(x => x.files && x.files[SYNFILE] && /RowerLive sync/.test(x.description || ''));
+      if (g) id = g.id; if (l.length < 100) break;
+    }
+    if (!id) { const g = await gh('/gists', { token: tok, method: 'POST', body: JSON.stringify({ description: 'RowerLive sync (private copy of your rowing log)', public: false, files: { [SYNFILE]: { content: JSON.stringify({ app: 'RowerLive sync', v: 1, at: Date.now() }) } } }) }); id = g.id; }
+    synSet({ token: tok, gist: id, login: me.login || '' });
+    $('synTok').value = ''; renderSync();
+    await syncNow(true);
+  } catch (e) { synNote(e.auth ? "GitHub didn't accept that code. Check you copied all of it, or make a new one." : e.code ? 'That code works, but it has no permission for gists. Make a new one and leave the gist box ticked.' : `Couldn't turn on sync: ${errText(e)}.`); }
+}
+function renderSync() {
+  const s = syn(), on = !!(s.token && s.gist);
+  $('synOff').hidden = on; $('synOn').hidden = !on;
+  if (on) $('synState').textContent = `Sync is on${s.login ? ` (GitHub account ${s.login})` : ''}. ${s.last ? `Last synced ${when(s.last)}.` : 'Not synced yet.'} ${loadLog().length} workouts on this device.${s.err ? ` Last try failed: ${s.err}.` : ''}`;
+}
+$('bSync').addEventListener('click', () => { synNote(''); renderSync(); $('syncPanel').hidden = false; });
+$('bSyncClose').addEventListener('click', () => { $('syncPanel').hidden = true; });
+$('synGo').addEventListener('click', () => syncConnect($('synTok').value));
+$('synNow').addEventListener('click', () => syncNow(true));
+$('synCopy').addEventListener('click', async () => {
+  const tok = syn().token || '';
+  try { await navigator.clipboard.writeText(tok); synNote('Code copied. On your other device, open RowerLive, tap More, Sync devices, and paste it in the box. (Both devices need the same Apple ID for copy and paste to carry across.)', true); }
+  catch (e) { try { await navigator.share({ text: tok }); synNote('Send it to yourself, then paste it into RowerLive on your other device.', true); } catch (x) { synNote("This browser wouldn't copy it. Make a second code on the other device instead."); } }
+});
+$('synOffB').addEventListener('click', e => {
+  const b = e.target; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to turn off'; return; }
+  b.dataset.sure = ''; b.textContent = 'Turn off sync on this device';
+  try { localStorage.removeItem(SYNKEY); } catch (x) {}
+  renderSync(); synNote('Sync is off on this device. Your workouts stay here, and the shared copy stays on GitHub for your other device.', true);
+});
+document.addEventListener('visibilitychange', () => { const s = syn(); if (!document.hidden && s.gist && Date.now() - (s.last || 0) > 60e3) syncNow(false); });
+setInterval(() => { if (!document.hidden && syn().gist) syncNow(false); }, 3 * 60e3);
+synReady = true;
 // ---- Self-update: when a newer version is published, reload (only when no workout is running and no screen is open).
 const BUILD = document.querySelector('meta[name="rl-build"]')?.content || '';
 let updReady = false, newBuild = '';
@@ -2289,7 +2482,7 @@ async function checkUpdate() {
     if (b && b !== BUILD) { updReady = true; newBuild = b; applyUpdate(); }
   } catch (e) {}
 }
-const panelOpen = () => ['historyPanel', 'planPanel', 'logPanel', 'histPanel', 'coachPanel', 'weekPanel', 'pbPanel', 'hrPanel', 'otherPanel'].some(id => !$(id).hidden);
+const panelOpen = () => ['historyPanel', 'planPanel', 'logPanel', 'histPanel', 'coachPanel', 'weekPanel', 'pbPanel', 'hrPanel', 'otherPanel', 'syncPanel'].some(id => !$(id).hidden);
 function applyUpdate() {
   if (!updReady) return;
   let tried = ''; try { tried = sessionStorage.getItem('rl.reloadFor') || ''; } catch (e) {}
@@ -2304,6 +2497,7 @@ autoConnect();
 if (offerResume() === false) backupReminder();
 dropRowDups();
 stvReturn().then(back => { const s = stv(); if (!back && s.refresh && Date.now() - (s.synced || 0) > 30 * 60e3) stvSync(false); });
+if (syn().gist) setTimeout(() => syncNow(false), 1500);
 document.addEventListener('visibilitychange', () => { const s = stv(); if (!document.hidden && s.refresh && !(w && w.running) && Date.now() - (s.synced || 0) > 30 * 60e3) stvSync(false); });
 }
 </script>
