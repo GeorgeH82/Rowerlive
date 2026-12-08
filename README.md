@@ -11,5 +11,6 @@ Open **https://georgeh82.github.io/Rowerlive/** in a browser with Web Bluetooth:
 
 ## Contents
 - `index.html`: the web app (everything in one file)
+- `analysis/index.html`: laptop dashboard at https://georgeh82.github.io/Rowerlive/analysis/ (reads the synced copy, read only)
 - `ios-app/RowerLive.swiftpm`: native SwiftUI version for Swift Playgrounds / Xcode
   (blocked for now by a Swift Playgrounds bug on iPadOS 27)

@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RowerLive Analysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a coach's desk after the session, unhurried, numbers with meaning
+   IDEA: the RowerLive console laid out flat on a big screen
+   COLOUR/TYPE: same as the app: deep water #071a22, teal lead, coral for heart; Barlow Condensed numbers + Inter
+   LAYOUT: top bar with sections, filter row, then a grid of tiles and charts; workout detail opens as a side sheet */
+:root{color-scheme:dark;--bg:#071a22;--panel:#0e2a35;--panel2:#0b2f3a;--line:#23505e;--ink:#eaf6f6;--mute:#8fb0b6;--teal:#19c3b2;--coral:#ff6b57;
+  --row:#13a596;--oth:#9887ef;--amber:#f2b33d;--grid:#1a3c47;--good:#7ef0c8;--warn:#ffb35c}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+a{color:var(--teal)}
+button,select{font:600 14px Inter,sans-serif;min-height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--teal);border-color:var(--teal);color:#04262a}
+button:focus-visible,select:focus-visible,tr:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button.on{background:var(--teal);border-color:var(--teal);color:#04262a}
+input[type=password],input[type=text]{font:15px Inter,sans-serif;width:100%;min-height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:#06161d;color:var(--ink)}
+header{position:sticky;top:0;z-index:5;background:rgba(7,26,34,.96);border-bottom:1px solid #12333e;backdrop-filter:blur(6px)}
+.bar{max-width:1500px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:10px 28px}
+h1{font:700 28px/1 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.5px}
+h1 span{color:var(--teal)}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{border:0;background:transparent;color:var(--mute)}
+nav button[aria-current=page]{background:var(--panel);color:var(--ink)}
+.src{margin-left:auto;display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px}
+main{max-width:1500px;margin:0 auto;padding:18px 28px 60px}
+h2{font:700 24px/1.1 "Barlow Condensed",sans-serif;margin:0 0 4px;letter-spacing:.3px}
+h3{font:600 15px/1.3 Inter,sans-serif;margin:0}
+.sub{color:var(--mute);font-size:13px}
+.filters{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 16px}
+.seg{display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:2px}
+.seg button{border:0;min-height:32px;padding:0 12px;background:transparent;color:var(--mute);border-radius:8px}
+.seg button.on{background:var(--teal);color:#04262a}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(12,1fr)}
+.card{background:var(--panel);border-radius:16px;padding:16px 18px;grid-column:span 6}
+.c3{grid-column:span 3}.c4{grid-column:span 4}.c8{grid-column:span 8}.c12{grid-column:span 12}
+@media (max-width:1100px){.c3{grid-column:span 6}.c4,.c8,.card{grid-column:span 12}}
+.cardhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.kpi .v{font:700 40px/1 "Barlow Condensed",sans-serif;margin:6px 0 4px}
+.kpi .v small{font-size:20px;color:var(--mute);font-weight:500}
+.up{color:var(--good)}.down{color:var(--warn)}
+.chart{position:relative;width:100%}
+.chart svg{display:block;width:100%;overflow:visible}
+.chart text{fill:var(--mute);font:12px Inter,sans-serif}
+.tip{position:absolute;pointer-events:none;z-index:3;background:#04141a;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.45;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.tip b{font-weight:600}
+.tip i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+.legend i.dash{height:0;border-top:2px dashed var(--ink);border-radius:0;vertical-align:3px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:600;color:var(--mute);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;background:var(--panel)}
+th[data-sort]{cursor:pointer}th[data-sort]:hover{color:var(--ink)}
+td{padding:8px 10px;border-bottom:1px solid #15363f;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr[data-i]{cursor:pointer}tbody tr[data-i]:hover{background:#12333e}
+.tbl{max-height:70vh;overflow:auto}
+.cyc{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.cybar{height:14px;background:#06161d;border-radius:99px;overflow:hidden;margin:10px 0 6px;display:flex;gap:2px}
+.cybar i{display:block;height:100%}
+.empty{color:var(--mute);padding:20px 0}
+.setup{max-width:980px;margin:30px auto;display:grid;gap:16px;grid-template-columns:1.4fr 1fr}
+@media (max-width:900px){.setup{grid-template-columns:1fr}}
+.setup ol{padding-left:22px;margin:10px 0}.setup li{margin:6px 0}
+.note{font-size:14px;margin-top:8px;min-height:20px}.note.err{color:var(--warn)}.note.ok{color:var(--good)}
+/* workout detail sheet */
+#sheet{position:fixed;inset:0;z-index:20;display:flex;justify-content:flex-end;background:rgba(2,10,14,.6)}
+#sheet[hidden]{display:none}
+#sheetIn{width:min(1100px,96vw);height:100%;overflow:auto;background:var(--bg);border-left:1px solid var(--line);padding:20px 28px 60px}
+.shtop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.shtop h2{margin-right:auto}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-bottom:16px}
+.tiles div{background:var(--panel);border-radius:12px;padding:10px 12px}
+.tiles b{display:block;font:700 26px/1.1 "Barlow Condensed",sans-serif}
+.tiles span{font-size:12px;color:var(--mute)}
+.score{display:flex;gap:18px;align-items:flex-start}
+.score .big{font:700 56px/1 "Barlow Condensed",sans-serif;color:var(--teal)}
+ul.notes{margin:6px 0;padding-left:20px}ul.notes li{margin:4px 0}
+.zbar{display:flex;height:22px;border-radius:6px;overflow:hidden;gap:2px;margin:8px 0}
+.zbar i{display:block;height:100%}
+.pbtag{display:inline-block;background:#3a2f0b;color:#ffd36b;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600;margin:2px 4px 2px 0}
+.gold{color:#ffd36b}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <h1>RowerLive <span>Analysis</span></h1>
+  <nav id="nav" hidden>
+    <button data-view="overview" aria-current="page">Overview</button>
+    <button data-view="trends">Trends</button>
+    <button data-view="workouts">Workouts</button>
+    <button data-view="pbs">Personal bests</button>
+    <button data-view="other">Running &amp; other</button>
+  </nav>
+  <div class="src" id="src" hidden><span id="srcText"></span><button id="bRefresh">Refresh</button><button id="bSettings">Settings</button></div>
+</div></header>
+
+<main id="main"></main>
+
+<div id="sheet" hidden><div id="sheetIn" role="dialog" aria-modal="true" aria-labelledby="shTitle"></div></div>
+
+<script>
+'use strict';
+// ---------- basics (same formats and maths as the RowerLive app) ----------
+const $ = id => document.getElementById(id);
+const DAY = 864e5;
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pace = s => (s > 0 && s < 3600) ? `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}` : '--:--';
+const clock = s => { if (s == null) return '0:00'; s = Math.round(s); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const hours = s => { const h = s / 3600; return h >= 10 ? `${Math.round(h)} h` : h >= 1 ? `${Math.floor(h)} h ${Math.round(s % 3600 / 60)} min` : `${Math.round(s / 60)} min`; };
+const km = m => m >= 10000 ? `${(m / 1000).toFixed(0)} km` : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const pct = v => Math.round(v) === 0 ? 'no change' : `${v > 0 ? '+' : ''}${Math.round(v)}%`;
+const day = t => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const dayShort = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
+const when = t => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const monday = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+const nextMon = t => monday(t + 7 * DAY + 12 * 3600e3);
+const errText = e => (e && (e.message || e.name)) || String(e || 'unknown error');
+
+// Data, filled by load(): log = rows (newest first), other = runs etc., keys = synced settings
+let D = { log: [], other: [], keys: {}, from: '', at: 0 };
+const planType = r => r.plan ? (r.plan.type || (r.plan.title || '').split(' · ')[0]) : r.goal ? r.goal.title : 'Free row';
+const group = r => r.plan ? (r.plan.type || (r.plan.title || '').split(' · ')[0]) : r.goal ? 'Distance or time' : 'Free row';
+const keyJson = k => { try { return JSON.parse(D.keys[k]) || null; } catch (e) { return null; } };
+
+// Heart-rate zones (George's colours: zone 1 green to zone 5 red)
+const ZCOL = ['#8fb0b6', '#3ecf8e', '#a8d84e', '#f2d13d', '#ff9a3d', '#ff4f45'];
+const HZ = [{ n: 1, name: 'Very easy', lo: .5 }, { n: 2, name: 'Easy', lo: .6 }, { n: 3, name: 'Moderate', lo: .7 }, { n: 4, name: 'Hard', lo: .8 }, { n: 5, name: 'Maximum', lo: .9 }];
+let mxCache = null;
+function MX() {
+  if (mxCache) return mxCache;
+  const s = keyJson('rowerlive.hr') || {};
+  if (s.max) return mxCache = { v: s.max, src: 'set in the app' };
+  if (s.age) return mxCache = { v: Math.round(208 - .7 * s.age), src: 'from your age' };
+  const seen = Math.max(0, ...D.log.map(r => r.hrMax || 0));
+  return mxCache = seen >= 160 ? { v: seen, src: 'highest seen' } : { v: 185, src: 'a first guess' };
+}
+const zoneOf = (hr, mx) => HZ.reduce((z, h, i) => hr >= h.lo * mx ? i + 1 : z, 0);
+function zoneTimes(r, mx) {
+  const S = (r.samples || []).filter(p => p[0] != null), t = [0, 0, 0, 0, 0, 0];
+  S.forEach((p, i) => { if (!(p[3] > 0)) return; const dt = i + 1 < S.length ? Math.min(10, S[i + 1][0] - p[0]) : 5; if (dt > 0) t[zoneOf(p[3], mx)] += dt; });
+  return t;
+}
+const effCache = new Map(); let effMedW = null;
+function effortOf(r) {
+  const key = r.date + ':' + MX().v; if (effCache.has(key)) return effCache.get(key);
+  const zt = zoneTimes(r, MX().v), cov = zt.reduce((a, b) => a + b, 0), wt = [.5, 1, 2, 3, 4, 5];
+  let pts;
+  if (r.secs > 0 && cov >= r.secs * .5) pts = zt.reduce((a, s, z) => a + s / 60 * wt[z], 0) * r.secs / cov;
+  else {
+    if (effMedW == null) { const v = D.log.map(x => x.avgWatts).filter(Boolean).sort((a, b) => a - b); effMedW = v.length ? v[Math.floor(v.length / 2)] : 0; }
+    const f = r.avgWatts && effMedW ? Math.max(.5, Math.min(1.8, r.avgWatts / effMedW)) : 1;
+    pts = r.secs / 60 * 2.5 * f;
+  }
+  pts = Math.round(pts); effCache.set(key, pts); return pts;
+}
+const otherAll = () => D.other.filter(o => !o.hidden);
+const otherIn = (s, e) => otherAll().filter(o => o.date >= s && o.date < e);
+const otherEff = (s, e) => otherIn(s, e).reduce((a, o) => a + (o.effort || 0), 0);
+const rowsIn = (s, e) => D.log.filter(r => r.date >= s && r.date < e);
+
+// Coach maths (copied from the app so scores match)
+const WORK_ZONES = ['strong', 'hard', 'max', 'power', 'steady'];
+function stepAt(plan, secs) { let t = 0; for (let i = 0; i < plan.steps.length; i++) { if (secs < t + plan.steps[i].secs) return { i }; t += plan.steps[i].secs; } return { i: plan.steps.length }; }
+const anCache = new Map();
+function analyse(r) {
+  if (anCache.has(r)) return anCache.get(r);
+  const S = (r.samples || []).filter(p => p[0] != null), steps = r.plan && r.plan.steps ? r.plan.steps : [], plan = { steps }, out = { hasHr: false };
+  const W = S.map(p => p[2]).filter(v => v > 0), HR = S.map(p => p[3]).filter(v => v > 0);
+  out.avgW = mean(W); out.avgHr = mean(HR); out.hasHr = HR.length > 5;
+  out.wpb = out.avgW && out.avgHr ? out.avgW / out.avgHr : null;
+  if (steps.length) {
+    let inT = 0, lowT = 0, highT = 0, n = 0;
+    out.hrLed = steps.some(s => s.hr);
+    S.forEach(p => {
+      const st = steps[Math.min(stepAt(plan, p[0]).i, steps.length - 1)];
+      if (!WORK_ZONES.includes(st.zone) && !st.hr) return;
+      const [v, lo, hi, tol] = st.hr ? [p[3], st.hr[0], st.hr[1], 2] : [p[1], st.spm[0], st.spm[1], .5];
+      if (!v) return; n++; if (v < lo - tol) lowT++; else if (v > hi + tol) highT++; else inT++;
+    });
+    if (n >= 6) { out.onTarget = inT / n; out.below = lowT / n; out.above = highT / n; }
+    let t = 0; const pieces = [], recov = [];
+    steps.forEach(st => {
+      const seg = S.filter(p => p[0] >= t && p[0] < t + st.secs);
+      if (['hard', 'max', 'power', 'strong'].includes(st.zone)) { const a = mean(seg.map(p => p[2]).filter(v => v > 0)); if (a) pieces.push(a); }
+      if (st.zone === 'rest' && seg.length >= 3) { const h = seg.map(p => p[3]).filter(v => v > 0); if (h.length >= 3) recov.push(Math.max(...h.slice(0, 3)) - h[h.length - 1]); }
+      t += st.secs;
+    });
+    if (pieces.length >= 2) out.fade = (pieces[pieces.length - 1] / pieces[0] - 1) * 100;
+    if (recov.length) out.recovery = mean(recov);
+    out.completion = Math.min(1, r.secs / steps.reduce((a, s) => a + s.secs, 0));
+    const wu = steps[0].secs, cd = steps[steps.length - 1].secs, end = Math.min(r.secs, t - cd), mid = (wu + end) / 2;
+    if (out.hasHr && end - wu >= 15 * 60) {
+      const part = (a, b) => { const seg = S.filter(p => p[0] >= a && p[0] < b && p[2] > 0 && p[3] > 0); return seg.length > 10 ? mean(seg.map(p => p[2])) / mean(seg.map(p => p[3])) : null; };
+      const a = part(wu, mid), b = part(mid, end); if (a && b) out.drift = (a / b - 1) * 100;
+    }
+  } else out.completion = 1;
+  anCache.set(r, out); return out;
+}
+const similarTo = r => D.log.filter(x => x !== r && x.date < r.date && planType(x) === planType(r) && Math.abs(x.secs - r.secs) <= r.secs * .3);
+const coCache = new Map();
+function coach(r) {
+  if (coCache.has(r)) return coCache.get(r);
+  const a = analyse(r), sim = similarTo(r), prev = sim[0] || null, pa = sim.slice(0, 5).map(x => ({ x, a: analyse(x) }));
+  const avgOf = f => mean(pa.map(f).filter(v => v != null && isFinite(v)));
+  const cmp = {
+    pace: { label: 'Average pace', you: r.avgPace, prev: prev?.avgPace, avg: avgOf(p => p.x.avgPace), better: 'lower', fmt: v => `${pace(Math.round(v))} /500m` },
+    watts: { label: 'Average power', you: r.avgWatts, prev: prev?.avgWatts, avg: avgOf(p => p.x.avgWatts), better: 'higher', fmt: v => `${Math.round(v)} W` },
+    dist: { label: 'Metres per minute', you: r.secs ? r.dist / (r.secs / 60) : null, prev: prev ? prev.dist / (prev.secs / 60) : null, avg: avgOf(p => p.x.dist / (p.x.secs / 60)), better: 'higher', fmt: v => `${Math.round(v)} m/min` },
+    wpb: { label: 'Power per heartbeat', you: a.wpb, prev: prev ? analyse(prev).wpb : null, avg: avgOf(p => p.a.wpb), better: 'higher', fmt: v => `${v.toFixed(2)} W/bpm` },
+    hr: { label: 'Average heart rate', you: a.avgHr, prev: prev ? analyse(prev).avgHr : null, avg: avgOf(p => p.a.avgHr), better: 'lower', fmt: v => `${Math.round(v)} bpm` },
+  };
+  const parts = [];
+  if (a.onTarget != null) parts.push([35, a.onTarget]);
+  parts.push([20, a.completion]);
+  if (a.fade != null) parts.push([15, Math.max(0, Math.min(1, 1 + a.fade / 25))]);
+  if (a.drift != null) parts.push([10, Math.max(0, Math.min(1, 1 - Math.max(0, a.drift - 3) / 12))]);
+  const ref = cmp.wpb.avg ?? null;
+  if (a.wpb && ref) parts.push([20, Math.max(0, Math.min(1, .5 + (a.wpb / ref - 1) * 5))]);
+  else if (r.avgPace && cmp.pace.avg) parts.push([20, Math.max(0, Math.min(1, .5 + (cmp.pace.avg / r.avgPace - 1) * 5))]);
+  const wsum = parts.reduce((x, p) => x + p[0], 0), score = Math.round(parts.reduce((x, p) => x + p[0] * p[1], 0) / wsum * 100);
+  const grade = score >= 90 ? 'Excellent' : score >= 75 ? 'Strong' : score >= 60 ? 'Solid' : score >= 45 ? 'Mixed' : 'Tough one';
+  const notes = [];
+  if (a.completion < .9) notes.push(`You stopped at ${Math.round(a.completion * 100)}% of the planned time.`);
+  if (a.onTarget != null) notes.push(`${a.hrLed ? 'Heart rate in the target zone' : 'Stroke rate on target'} ${Math.round(a.onTarget * 100)}% of the working time${a.below > a.above && a.below > .2 ? `, under it ${Math.round(a.below * 100)}%` : a.above > .2 ? `, over it ${Math.round(a.above * 100)}%` : ''}.`);
+  if (a.fade != null) notes.push(a.fade < -10 ? `Power dropped ${Math.abs(Math.round(a.fade))}% from the first hard piece to the last.` : `Power held through the hard pieces (${pct(a.fade)} first to last).`);
+  if (a.recovery != null && a.recovery >= 3) notes.push(`In recoveries, heart rate came down about ${Math.round(a.recovery)} bpm on average.`);
+  if (a.drift != null) notes.push(a.drift > 8 ? `Heart worked ${Math.round(a.drift)}% harder for the same power in the second half (drift).` : `Heart rate stayed steady for the same power in the second half (${pct(a.drift)} drift).`);
+  if (!a.hasHr) notes.push('No heart rate was recorded in this row.');
+  if (prev && a.wpb && cmp.wpb.prev) { const d = (a.wpb / cmp.wpb.prev - 1) * 100; notes.push(`Versus your last similar ${planType(r)} row: ${Math.abs(Math.round(d))}% ${d >= 0 ? 'more' : 'less'} power per heartbeat.`); }
+  else if (prev && r.avgPace && prev.avgPace) { const d = prev.avgPace - r.avgPace; notes.push(`Versus your last similar row: ${Math.abs(d)} s/500m ${d >= 0 ? 'faster' : 'slower'}.`); }
+  const out = { score, grade, notes, cmp, n: sim.length, a }; coCache.set(r, out); return out;
+}
+
+// Personal bests (same definitions as the app)
+const PB_DIST = [[500, '500 m'], [1000, '1,000 m'], [2000, '2,000 m'], [5000, '5,000 m'], [10000, '10,000 m']];
+const PB_TIME = [[1800, '30 minutes'], [3600, '60 minutes']];
+function bestTimeFor(S, Dm) {
+  const pts = S.filter(p => p[4] != null); let best = null, j = 0;
+  for (let i = 0; i < pts.length; i++) {
+    while (j < pts.length && pts[j][4] - pts[i][4] < Dm) j++;
+    if (j >= pts.length) break;
+    const a = pts[j - 1], b = pts[j], need = Dm - (a[4] - pts[i][4]), seg = b[4] - a[4];
+    const t = (a[0] - pts[i][0]) + (seg > 0 ? (b[0] - a[0]) * need / seg : 0);
+    if (t > 0 && (best == null || t < best)) best = t;
+  }
+  return best;
+}
+function bestDistIn(S, T) {
+  const pts = S.filter(p => p[4] != null); let best = null, j = 0;
+  if (!pts.length || pts[pts.length - 1][0] - pts[0][0] < T - 10) return null;
+  for (let i = 0; i < pts.length; i++) {
+    while (j + 1 < pts.length && pts[j + 1][0] - pts[i][0] <= T) j++;
+    if (pts[j][0] - pts[i][0] >= T - 10) { const d = pts[j][4] - pts[i][4]; if (best == null || d > best) best = d; }
+  }
+  return best;
+}
+const efCache = new Map();
+function effortsOf(r) {
+  if (efCache.has(r)) return efCache.get(r);
+  const S = r.samples || [], e = {};
+  PB_DIST.forEach(([d]) => { if (r.dist >= d) { const t = bestTimeFor(S, d); if (t) e['d' + d] = Math.round(t); else if (Math.abs(r.dist - d) <= d * .02) e['d' + d] = r.secs; } });
+  PB_TIME.forEach(([t]) => { const d = bestDistIn(S, t); if (d) e['t' + t] = d; else if (Math.abs(r.secs - t) <= 30) e['t' + t] = r.dist; });
+  e.longest = r.dist; e.longtime = r.secs;
+  if (r.secs >= 600 && r.avgWatts) e.watts = r.avgWatts;
+  efCache.set(r, e); return e;
+}
+const PB_DEFS = [
+  ...PB_DIST.map(([d, l]) => ({ k: 'd' + d, label: `Fastest ${l}`, better: 'lower', fmt: v => clock(v), ax: v => clock(v) })),
+  ...PB_TIME.map(([t, l]) => ({ k: 't' + t, label: `Most metres in ${l}`, better: 'higher', fmt: v => `${v.toLocaleString()} m`, ax: v => `${Math.round(v).toLocaleString()} m` })),
+  { k: 'longest', label: 'Longest row', better: 'higher', fmt: v => `${v.toLocaleString()} m`, ax: v => km(v) },
+  { k: 'longtime', label: 'Longest time', better: 'higher', fmt: v => clock(v), ax: v => clock(v) },
+  { k: 'watts', label: 'Best average power (10 min+)', better: 'higher', fmt: v => `${v} W`, ax: v => `${Math.round(v)} W` },
+];
+const isBetter = (d, v, o) => d.better === 'lower' ? v < o : v > o;
+function pbsSetBy(r) { // personal bests this row set at the time
+  const out = []; const before = D.log.filter(x => x.date < r.date); if (!before.length) return out;
+  const e = effortsOf(r);
+  PB_DEFS.forEach(d => { const v = e[d.k]; if (v == null || d.k === 'longtime') return;
+    let best = null; before.forEach(x => { const o = effortsOf(x)[d.k]; if (o != null && (best == null || isBetter(d, o, best))) best = o; });
+    if (best == null || isBetter(d, v, best)) out.push(d.label); });
+  return out;
+}
+function splitsOf(r) {
+  const S = (r.samples || []).filter(p => p[4] != null); if (S.length < 4 || r.dist < 1000) return null;
+  const len = r.dist <= 15000 ? 500 : r.dist <= 30000 ? 1000 : 2000;
+  const tAt = d => { for (let i = 1; i < S.length; i++) if (S[i][4] >= d) { const a = S[i - 1], b = S[i]; return a[0] + (b[0] - a[0]) * (d - a[4]) / Math.max(1, b[4] - a[4]); } return null; };
+  const rows = []; let t0 = S[0][0], d0 = S[0][4];
+  const av = (seg, i) => { const v = seg.map(p => p[i]).filter(x => x > 0); return v.length ? Math.round(mean(v)) : null; };
+  for (let k = 1; d0 + len <= S[S.length - 1][4] + .5; k++) {
+    const t1 = tAt(d0 + len); if (t1 == null) break;
+    const seg = S.filter(p => p[0] > t0 && p[0] <= t1);
+    rows.push({ k, t: t1 - t0, pace: (t1 - t0) * 500 / len, spm: av(seg, 1), w: av(seg, 2), hr: av(seg, 3) }); t0 = t1; d0 += len;
+  }
+  const last = S[S.length - 1], restD = last[4] - d0;
+  if (restD >= 50) { const seg = S.filter(p => p[0] > t0); rows.push({ k: rows.length + 1, part: true, t: last[0] - t0, pace: (last[0] - t0) * 500 / restD, spm: av(seg, 1), w: av(seg, 2), hr: av(seg, 3) }); }
+  if (rows.length < 2) return null;
+  const full = rows.filter(x => !x.part); if (full.length) full.reduce((a, b) => b.pace < a.pace ? b : a).best = true;
+  return { len, rows };
+}
+const cycleWeeks = () => (keyJson('rowerlive.cycle') || {}).weeks || {};
+const phaseName = d => !d ? '' : d.phase === 'rest' ? `Rest week${d.early ? ' (early)' : ''}` : `Build week ${d.n} of 3`;
+const phaseShort = d => !d ? '' : d.phase === 'rest' ? 'Rest' : `B${d.n}`;
+
+// ---------- charts (plain SVG, hover tooltips) ----------
+const NS = 'http://www.w3.org/2000/svg';
+function niceTicks(lo, hi, n = 5) {
+  if (!(hi > lo)) { hi = lo + 1; }
+  const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+  const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+  const out = []; for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+function timeTicks(lo, hi) { // dates on the x axis
+  const span = hi - lo, out = [];
+  if (span > 120 * DAY) { const d = new Date(lo); d.setDate(1); d.setHours(0, 0, 0, 0); const stepM = span > 500 * DAY ? 3 : span > 240 * DAY ? 2 : 1;
+    while (d.getTime() <= hi) { if (d.getTime() >= lo) out.push({ v: d.getTime(), l: d.toLocaleDateString([], { month: 'short', ...(d.getMonth() === 0 || out.length === 0 ? { year: '2-digit' } : {}) }) }); d.setMonth(d.getMonth() + stepM); } }
+  else { const step = span > 50 * DAY ? 14 : span > 20 * DAY ? 7 : span > 8 * DAY ? 2 : 1; let t = monday(lo); if (step < 7) t = new Date(new Date(lo).setHours(0, 0, 0, 0)).getTime();
+    for (; t <= hi; t += step * DAY) if (t >= lo) out.push({ v: t, l: dayShort(t) }); }
+  return out;
+}
+function secTicks(hi) { const st = [60, 120, 300, 600, 900, 1200, 1800, 3600].find(s => hi / s <= 8) || 3600; const o = []; for (let v = 0; v <= hi; v += st) o.push({ v, l: clock(v) }); return o; }
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+const groups = {}; // charts sharing a crosshair
+/* lineChart: series [{name, color, pts:[[x,y]], dots, line, width}], opts {h, xKind:'date'|'secs', yFmt, yInvert, yMin, yMax, bands, tip(x, near), group, legend} */
+function lineChart(box, series, o = {}) {
+  box.innerHTML = ''; box.classList.add('chart');
+  const all = series.flatMap(s => s.pts).filter(p => p[1] != null && isFinite(p[1]));
+  const ext = [...all, ...(o.bands || []).filter(b => !b.noFit).flatMap(b => [[b.x0, b.y0], [b.x0, b.y1]])];
+  if (!all.length) { box.innerHTML = '<p class="empty">Not enough data for this chart yet.</p>'; return; }
+  const W = Math.max(280, box.clientWidth || 600), H = o.h || 220, L = o.left || 52, R = 14, T = 10, B = 26;
+  let x0 = o.xMin ?? Math.min(...all.map(p => p[0])), x1 = o.xMax ?? Math.max(...all.map(p => p[0]));
+  if (x1 === x0) { x0 -= o.xKind === 'date' ? DAY : 30; x1 += o.xKind === 'date' ? DAY : 30; }
+  let y0 = o.yMin ?? Math.min(...ext.map(p => p[1])), y1 = o.yMax ?? Math.max(...ext.map(p => p[1]));
+  const pad = (y1 - y0) * .08 || Math.abs(y1) * .1 || 1; if (o.yMin == null) y0 -= pad; if (o.yMax == null) y1 += pad;
+  const yt = o.yTicks ? o.yTicks(y0, y1) : niceTicks(y0, y1, 4); if (o.yMin == null) y0 = Math.min(y0, yt[0]); if (o.yMax == null) y1 = Math.max(y1, yt[yt.length - 1]);
+  const X = v => L + (v - x0) / (x1 - x0) * (W - L - R);
+  const Y = v => o.yInvert ? T + (v - y0) / (y1 - y0) * (H - T - B) : H - B - (v - y0) / (y1 - y0) * (H - T - B);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': o.label || 'chart' }, box);
+  (o.bands || []).forEach(b => el('rect', { x: X(Math.max(x0, b.x0)), width: Math.max(0, X(Math.min(x1, b.x1)) - X(Math.max(x0, b.x0))), y: Math.min(Y(b.y0), Y(b.y1)), height: Math.abs(Y(b.y1) - Y(b.y0)), fill: b.color, opacity: b.op ?? .22, rx: 2 }, svg));
+  yt.forEach(v => { el('line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: 'var(--grid)', 'stroke-width': 1 }, svg); const t = el('text', { x: L - 8, y: Y(v) + 4, 'text-anchor': 'end' }, svg); t.textContent = (o.yFmt || String)(v); });
+  const xt = o.xKind === 'date' ? timeTicks(x0, x1) : secTicks(x1);
+  xt.forEach(({ v, l }, i) => { if (X(v) < L - 1) return; const t = el('text', { x: X(v), y: H - 6, 'text-anchor': i === 0 && X(v) < L + 20 ? 'start' : 'middle' }, svg); t.textContent = l; });
+  series.forEach(s => {
+    const P = s.pts.filter(p => p[1] != null && isFinite(p[1]));
+    if (s.line !== false) {
+      let d = '', gap = s.gap ?? Infinity;
+      P.forEach((p, i) => { d += (i === 0 || p[0] - P[i - 1][0] > gap ? 'M' : 'L') + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1); });
+      el('path', { d, fill: 'none', stroke: s.color, 'stroke-width': s.width || 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', ...(s.dash ? { 'stroke-dasharray': '5 4' } : {}), opacity: s.op ?? 1 }, svg);
+    }
+    if (s.dots) P.forEach(p => el('circle', { cx: X(p[0]), cy: Y(p[1]), r: s.r || 4, fill: s.color, stroke: 'var(--panel)', 'stroke-width': 2, opacity: s.op ?? 1 }, svg));
+  });
+  // hover layer
+  const cross = el('line', { y1: T, y2: H - B, stroke: '#cfe', 'stroke-width': 1, opacity: 0 }, svg);
+  const marks = series.map(s => el('circle', { r: 5, fill: s.color, stroke: '#04141a', 'stroke-width': 2, opacity: 0 }, svg));
+  const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; box.appendChild(tip);
+  const xs = [...new Set(series.filter(s => !s.noHover).flatMap(s => s.pts.filter(p => p[1] != null).map(p => p[0])))].sort((a, b) => a - b);
+  const near = (s, x) => { let b = null; for (const p of s.pts) if (p[1] != null && (!b || Math.abs(p[0] - x) < Math.abs(b[0] - x))) b = p; return b; };
+  const show = (x, own = true) => {
+    if (x == null) { cross.setAttribute('opacity', 0); marks.forEach(m => m.setAttribute('opacity', 0)); tip.hidden = true; return; }
+    if (x < x0 || x > x1) { show(null); return; }
+    if (!own) tip.hidden = true;
+    cross.setAttribute('x1', X(x)); cross.setAttribute('x2', X(x)); cross.setAttribute('opacity', .5);
+    const ns = series.map(s => s.noHover ? null : near(s, x));
+    ns.forEach((p, i) => { if (p && Math.abs(X(p[0]) - X(x)) < 40) { marks[i].setAttribute('cx', X(p[0])); marks[i].setAttribute('cy', Y(p[1])); marks[i].setAttribute('opacity', 1); } else marks[i].setAttribute('opacity', 0); });
+    const html = o.tip ? o.tip(x, ns) : `<b>${o.xKind === 'date' ? day(x) : clock(x)}</b>` + series.map((s, i) => ns[i] ? `<br><i style="background:${s.color}"></i>${esc(s.name)}: ${(o.yFmt || String)(ns[i][1])}` : '').join('');
+    if (!own) return;
+    if (!html) { tip.hidden = true; return; }
+    tip.innerHTML = html; tip.hidden = false;
+    const bw = box.clientWidth, px = X(x) / W * bw, tw = tip.offsetWidth;
+    tip.style.left = Math.max(0, Math.min(bw - tw, px + 14 + tw > bw ? px - tw - 14 : px + 14)) + 'px'; tip.style.top = '4px';
+  };
+  box._show = show;
+  const pick = e => { const r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) / r.width * W; let x = x0 + (vx - L) / (W - L - R) * (x1 - x0);
+    if (xs.length && !o.free) x = xs.reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a); return x; };
+  svg.addEventListener('mousemove', e => { const x = pick(e); (o.group ? groups[o.group] : [box]).forEach(b => b.isConnected && b._show && b._show(x, b === box)); });
+  svg.addEventListener('mouseleave', () => (o.group ? groups[o.group] : [box]).forEach(b => b._show && b._show(null)));
+  if (o.onClick) { svg.style.cursor = 'pointer'; svg.addEventListener('click', e => o.onClick(pick(e))); }
+  if (o.group) { groups[o.group] = (groups[o.group] || []).filter(b => b.isConnected && b !== box); groups[o.group].push(box); }
+}
+/* barChart: cats [{label}], stacks [{name, color, vals}], opts {h, yFmt, targets, tip(i), onClick(i), sel} */
+function barChart(box, cats, stacks, o = {}) {
+  box.innerHTML = ''; box.classList.add('chart');
+  const W = Math.max(280, box.clientWidth || 600), H = o.h || 220, L = o.left || 46, R = 10, T = 10, B = o.sub ? 40 : 26;
+  const tot = cats.map((_, i) => stacks.reduce((a, s) => a + (s.vals[i] || 0), 0));
+  const top = Math.max(1, ...tot, ...(o.targets || []).filter(v => v != null)), yt = niceTicks(0, top, 4), y1 = Math.max(top, yt[yt.length - 1]);
+  const Y = v => H - B - v / y1 * (H - T - B), slot = (W - L - R) / cats.length, bw = Math.max(4, Math.min(56, slot * .66));
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': o.label || 'bar chart' }, box);
+  yt.forEach(v => { el('line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: 'var(--grid)' }, svg); const t = el('text', { x: L - 8, y: Y(v) + 4, 'text-anchor': 'end' }, svg); t.textContent = (o.yFmt || String)(v); });
+  const every = Math.ceil(cats.length / Math.max(1, Math.floor((W - L) / 56)));
+  cats.forEach((c, i) => {
+    const cx = L + slot * (i + .5);
+    if (o.sel === i) el('rect', { x: cx - slot / 2 + 1, y: T, width: slot - 2, height: H - B - T, fill: '#16404c', rx: 6 }, svg);
+    let base = 0; const segs = stacks.map(s => s.vals[i] || 0), lastNZ = segs.reduce((a, v, k) => v > 0 ? k : a, -1);
+    stacks.forEach((s, k) => { const v = segs[k]; if (!(v > 0)) return;
+      const y = Y(base + v), h = Y(base) - y - (base > 0 ? 2 : 0); base += v; if (h <= 0) return;
+      const r = k === lastNZ ? Math.min(4, h / 2, bw / 2) : 0, x = cx - bw / 2, yb = y + h;
+      el('path', { d: `M${x},${yb}V${y + r}Q${x},${y} ${x + r},${y}H${x + bw - r}Q${x + bw},${y} ${x + bw},${y + r}V${yb}Z`, fill: s.color }, svg); });
+    const tg = o.targets && o.targets[i];
+    if (tg) el('line', { x1: cx - slot * .45, x2: cx + slot * .45, y1: Y(tg), y2: Y(tg), stroke: '#eaf6f6', 'stroke-width': 2, 'stroke-dasharray': '4 3' }, svg);
+    if (i % every === 0 || i === cats.length - 1) { const t = el('text', { x: cx, y: H - (o.sub ? 22 : 6), 'text-anchor': 'middle' }, svg); t.textContent = c.label; }
+    if (o.sub && c.sub) { const t = el('text', { x: cx, y: H - 4, 'text-anchor': 'middle', style: 'font-size:11px' }, svg); t.textContent = c.sub; }
+  });
+  const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; box.appendChild(tip);
+  const hl = el('rect', { y: T, height: H - B - T, fill: '#ffffff', opacity: 0, rx: 6, 'pointer-events': 'none' }, svg);
+  const idx = e => { const r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) / r.width * W; const i = Math.floor((vx - L) / slot); return i >= 0 && i < cats.length ? i : null; };
+  svg.addEventListener('mousemove', e => { const i = idx(e); if (i == null) { tip.hidden = true; hl.setAttribute('opacity', 0); return; }
+    hl.setAttribute('x', L + slot * i + 1); hl.setAttribute('width', slot - 2); hl.setAttribute('opacity', .05);
+    tip.innerHTML = o.tip ? o.tip(i) : `<b>${esc(cats[i].label)}</b>` + stacks.map(s => `<br><i style="background:${s.color}"></i>${esc(s.name)}: ${(o.yFmt || String)(s.vals[i] || 0)}`).join('');
+    tip.hidden = false; const bwid = box.clientWidth, px = (L + slot * (i + .5)) / W * bwid, tw = tip.offsetWidth;
+    tip.style.left = Math.max(0, Math.min(bwid - tw, px + 16 + tw > bwid ? px - tw - 16 : px + 16)) + 'px'; tip.style.top = '4px'; });
+  svg.addEventListener('mouseleave', () => { tip.hidden = true; hl.setAttribute('opacity', 0); });
+  if (o.onClick) { svg.style.cursor = 'pointer'; svg.addEventListener('click', e => { const i = idx(e); if (i != null) o.onClick(i); }); }
+}
+const legend = items => `<div class="legend">${items.map(([n, c, dash]) => `<span><i class="${dash ? 'dash' : ''}" style="${dash ? '' : `background:${c}`}"></i>${esc(n)}</span>`).join('')}</div>`;
+
+// ---------- loading data: synced copy on GitHub (read only), or a backup file ----------
+const VKEY = 'rowerlive.view', CKEY = 'rowerlive.viewCache', GH = 'https://api.github.com';
+const view = () => { try { return JSON.parse(localStorage.getItem(VKEY)) || {}; } catch (e) { return {}; } };
+const viewSet = v => { try { localStorage.setItem(VKEY, JSON.stringify(v)); } catch (e) {} };
+async function gh(path, token) {
+  const r = await fetch(path.startsWith('http') ? path : GH + path, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}` } });
+  if (r.status === 401) { const e = new Error("GitHub didn't accept the code (it may have been deleted or expired)"); e.auth = true; throw e; }
+  if (r.status === 403 || r.status === 404) { const e = new Error('the code works, but it has no gist permission'); e.code = r.status; throw e; }
+  if (!r.ok) throw new Error(`GitHub error ${r.status}`);
+  return r.json();
+}
+async function findGist(token) {
+  for (let p = 1; p <= 5; p++) {
+    const l = await gh(`/gists?per_page=100&page=${p}`, token);
+    const g = l.find(x => x.files && x.files['rowerlive.json'] && /RowerLive sync/.test(x.description || ''));
+    if (g) return g.id; if (l.length < 100) break;
+  }
+  return null;
+}
+async function readSynced(v) {
+  const g = await gh(`/gists/${v.gist}`, v.token), files = {};
+  for (const [n, f] of Object.entries(g.files || {})) {
+    let txt = f.content;
+    if (f.truncated || txt == null) { const r = await fetch(f.raw_url, { cache: 'no-store' }); if (!r.ok) throw new Error('could not read the synced copy'); txt = await r.text(); }
+    files[n] = txt;
+  }
+  let meta = {}; try { meta = JSON.parse(files['rowerlive.json'] || '{}') || {}; } catch (e) {}
+  const log = [];
+  for (const [n, txt] of Object.entries(files)) if (/^w-\d{4}-\d\d\.json$/.test(n)) { try { const a = JSON.parse(txt); if (Array.isArray(a)) log.push(...a); } catch (e) {} }
+  const keys = {}; for (const [k, o] of Object.entries(meta.keys || {})) if (o && o.v != null) keys[k] = o.v;
+  return { log, other: Array.isArray(meta.other) ? meta.other : [], keys };
+}
+function setData(d, from) {
+  const seen = new Set();
+  D = { log: (d.log || []).filter(r => r && typeof r.date === 'number' && !seen.has(r.date) && seen.add(r.date)).sort((a, b) => b.date - a.date),
+    other: (d.other || []).filter(o => o && typeof o.date === 'number').sort((a, b) => b.date - a.date), keys: d.keys || {}, from, at: Date.now() };
+  mxCache = null; effMedW = null; effCache.clear(); anCache.clear(); coCache.clear(); efCache.clear();
+}
+let loading = false;
+async function refresh(quiet) {
+  const v = view(); if (!v.token) return;
+  if (loading) return; loading = true; if (!quiet) $('srcText').textContent = 'Loading your synced workouts...';
+  try {
+    if (!v.gist) { v.gist = await findGist(v.token); if (!v.gist) throw new Error("there's no synced copy on this GitHub account yet. Turn on Sync devices in the app on your iPad first"); viewSet(v); }
+    const d = await readSynced(v);
+    setData(d, 'sync');
+    try { localStorage.setItem(CKEY, JSON.stringify({ ...d, at: D.at })); } catch (e) { try { localStorage.removeItem(CKEY); } catch (x) {} }
+    render();
+  } catch (e) {
+    if (e.auth || (e.code === 404 && v.gist)) { if (e.code === 404) { delete v.gist; viewSet(v); } }
+    if (!D.log.length && !D.other.length) { showSetup(`Couldn't load your workouts: ${errText(e)}.`); }
+    else $('srcText').textContent = `Couldn't refresh (${errText(e)}). Showing the copy from ${when(D.at)}.`;
+  } finally { loading = false; }
+}
+function srcLine() {
+  $('srcText').textContent = D.from === 'sync' ? `Synced copy, loaded ${when(D.at)}` : D.from === 'file' ? 'From a backup file (not live)' : D.from === 'demo' ? 'Demo data' : '';
+  $('bRefresh').hidden = D.from !== 'sync';
+}
+
+// ---------- setup screen ----------
+const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=RowerLive%20laptop';
+function showSetup(msg) {
+  $('nav').hidden = true; $('src').hidden = true;
+  $('main').innerHTML = `<div class="setup">
+    <div class="card c12"><h2>Connect to your rowing log</h2>
+      <p class="sub">This site reads the same synced copy your iPad and iPhone use. It only reads it: nothing here changes your workouts.</p>
+      <ol>
+        <li>Click <a href="${TOKEN_URL}" target="_blank" rel="noopener">make a laptop code on GitHub</a> (sign in to GitHub if it asks, same account as on your iPad).</li>
+        <li>On that page, set <b>Expiration</b> to <b>No expiration</b>. Leave the <b>gist</b> box ticked.</li>
+        <li>Scroll down and click the green <b>Generate token</b> button.</li>
+        <li>Click the copy icon next to the code (it starts with <b>ghp_</b>), come back here and paste it below.</li>
+      </ol>
+      <input type="password" id="tok" placeholder="Paste the code here (ghp_...)" autocomplete="off" aria-label="GitHub code">
+      <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap"><button class="primary" id="bConnect">Connect</button></div>
+      <div class="note${msg ? ' err' : ''}" id="setNote">${esc(msg || '')}</div>
+      <p class="sub">The code is kept only in this browser on this laptop. Sync must already be on in the app (More, Sync devices).</p>
+    </div>
+    <div class="card c12"><h3>Other ways in</h3>
+      <p class="sub">Open a backup file you saved from the app (Log, Back up). It shows the workouts in that file, without live updates.</p>
+      <button id="bFile">Open a backup file</button><input type="file" id="fFile" accept="application/json,.json" hidden>
+      <p class="sub" style="margin-top:18px">Just want a look first?</p>
+      <button id="bDemo">Show demo data</button>
+    </div></div>`;
+  $('bConnect').onclick = connect; $('tok').addEventListener('keydown', e => { if (e.key === 'Enter') connect(); });
+  $('bFile').onclick = () => $('fFile').click();
+  $('fFile').onchange = async e => { const f = e.target.files[0]; if (!f) return;
+    try { const j = JSON.parse(await f.text()); if (!Array.isArray(j.workouts)) throw new Error('not a RowerLive backup'); setData({ log: j.workouts, other: j.other || [] }, 'file'); render(); }
+    catch (x) { $('setNote').className = 'note err'; $('setNote').textContent = `That file didn't open: ${errText(x)}.`; } };
+  $('bDemo').onclick = () => { setData(demoData(), 'demo'); render(); };
+}
+async function connect() {
+  const raw = $('tok').value, tok = (raw.match(/github_pat_[A-Za-z0-9_]+|gh[pousr]_[A-Za-z0-9]+/) || [])[0] || raw.trim(), n = $('setNote');
+  if (!tok || /\s/.test(tok)) { n.className = 'note err'; n.textContent = 'Paste the code from GitHub first. It starts with ghp_.'; return; }
+  n.className = 'note'; n.textContent = 'Checking the code with GitHub...';
+  try {
+    const gist = await findGist(tok);
+    if (!gist) { n.className = 'note err'; n.textContent = "That code works, but there's no synced copy on this GitHub account yet. In the app on your iPad, tap More, Sync devices, and turn sync on first."; return; }
+    viewSet({ token: tok, gist }); await refresh();
+  } catch (e) { n.className = 'note err'; n.textContent = e.auth ? "GitHub didn't accept that code. Check you copied all of it, or make a new one." : e.code ? 'That code has no gist permission. Make a new one and leave the gist box ticked.' : `Couldn't connect: ${errText(e)}.`; }
+}
+
+// ---------- the dashboard ----------
+let cur = 'overview', range = 180, typeF = 'all', sortK = 'date', sortDir = -1;
+const RANGES = [[28, '4 weeks'], [91, '3 months'], [182, '6 months'], [365, '12 months'], [0, 'All time']];
+function render() {
+  if (!D.log.length && !D.other.length && D.from !== 'demo') { showSetup(); if (D.from === 'sync') { $('setNote').className = 'note ok'; $('setNote').textContent = 'Connected, but there are no workouts in the synced copy yet. Row one, then refresh.'; } return; }
+  $('nav').hidden = false; $('src').hidden = false; srcLine();
+  document.querySelectorAll('#nav button').forEach(b => b.setAttribute('aria-current', b.dataset.view === cur ? 'page' : 'false'));
+  ({ overview: renderOverview, trends: renderTrends, workouts: renderWorkouts, pbs: renderPBs, other: renderOther }[cur])();
+}
+$('nav').addEventListener('click', e => { const b = e.target.closest('button[data-view]'); if (!b) return; cur = b.dataset.view; render(); window.scrollTo(0, 0); });
+$('bRefresh').onclick = () => refresh();
+$('bSettings').onclick = () => {
+  const v = view();
+  $('main').innerHTML = `<div class="setup"><div class="card c12"><h2>Settings</h2>
+    <p>${D.from === 'sync' ? `Connected to your synced copy on GitHub. ${D.log.length} rows and ${D.other.length} other sessions. Max heart rate used: ${MX().v} bpm (${esc(MX().src)}).` : 'Not connected to the synced copy.'}</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button id="bBack" class="primary">Back to the dashboard</button>${v.token ? '<button id="bForget">Disconnect this laptop</button>' : '<button id="bSetup">Connect to the synced copy</button>'}</div>
+    <p class="sub">Disconnecting only removes the code from this browser. Your iPad, iPhone and the synced copy are not touched.</p></div></div>`;
+  $('bBack').onclick = render;
+  if ($('bForget')) $('bForget').onclick = () => { localStorage.removeItem(VKEY); localStorage.removeItem(CKEY); setData({}, ''); showSetup(); };
+  if ($('bSetup')) $('bSetup').onclick = () => showSetup();
+};
+const inRange = t => !range || t >= Date.now() - range * DAY;
+const fRows = () => D.log.filter(r => inRange(r.date) && (typeF === 'all' || group(r) === typeF));
+function filterBar(withType = true) {
+  const types = [...new Set(D.log.map(group))].sort();
+  return `<div class="filters"><div class="seg" id="segRange">${RANGES.map(([d, l]) => `<button data-r="${d}" class="${range === d ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${withType ? `<label class="sub">Workout type <select id="selType"><option value="all">All rows</option>${types.map(t => `<option ${typeF === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}</div>`;
+}
+function wireFilters() {
+  $('segRange').onclick = e => { const b = e.target.closest('button'); if (!b) return; range = +b.dataset.r; render(); };
+  if ($('selType')) $('selType').onchange = e => { typeF = e.target.value; render(); };
+}
+const delta = (a, b, better, fmt) => { if (a == null || b == null || !b) return ''; const d = (a / b - 1) * 100; if (Math.abs(d) < .5) return '<span class="sub">same as before</span>';
+  const good = better === 'lower' ? d < 0 : d > 0; return `<span class="${good ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${fmt ? fmt(a, b) : Math.abs(Math.round(d)) + '%'}</span> <span class="sub">vs the 30 days before</span>`; };
+
+function renderOverview() {
+  const now = Date.now(), ws = monday(now), wk = cycleWeeks()[ws];
+  const done = rowsIn(ws, nextMon(ws)).reduce((a, r) => a + effortOf(r), 0), doneO = otherEff(ws, nextMon(ws));
+  const p1 = rowsIn(now - 30 * DAY, now + DAY), p0 = rowsIn(now - 60 * DAY, now - 30 * DAY);
+  const sum = (l, k) => l.reduce((a, r) => a + (r[k] || 0), 0);
+  const avgP = l => { const v = l.filter(r => r.avgPace && r.secs >= 300); const d = sum(v, 'dist'); return d ? sum(v, 'secs') / (d / 500) : null; };
+  const wpbOf = l => mean(l.map(r => analyse(r).wpb).filter(Boolean));
+  const pA = avgP(p1), pB = avgP(p0), wA = wpbOf(p1), wB = wpbOf(p0);
+  $('main').innerHTML = `<div class="grid">
+    <div class="card c4"><div class="cyc"><h3>This week</h3><span class="sub">${esc(phaseName(wk) || 'Training cycle')}</span></div>
+      ${wk ? `<div class="kpi"><div class="v">${done + doneO} <small>of ${wk.target} effort points</small></div></div>
+      <div class="cybar" role="img" aria-label="${done} rowing and ${doneO} other points of ${wk.target}"><i style="width:${Math.min(100, done / wk.target * 100)}%;background:var(--row)"></i><i style="width:${Math.min(100 - Math.min(100, done / wk.target * 100), doneO / wk.target * 100)}%;background:var(--oth)"></i></div>
+      ${legend([['Rowing ' + done, 'var(--row)'], ['Running & other ' + doneO, 'var(--oth)']])}<p class="sub">${esc(wk.reason || '')}</p>`
+      : `<div class="kpi"><div class="v">${done + doneO} <small>effort points</small></div></div><p class="sub">The training cycle appears here once the app has planned this week.</p>`}</div>
+    <div class="card c4 kpi"><h3>Last 30 days</h3><div class="v">${p1.length} <small>rows</small></div>
+      <div>${hours(sum(p1, 'secs'))} · ${km(sum(p1, 'dist'))}${otherIn(now - 30 * DAY, now + DAY).length ? ` · ${otherIn(now - 30 * DAY, now + DAY).length} runs and other` : ''}</div>
+      <div class="sub">${p0.length ? `${p0.length} rows, ${hours(sum(p0, 'secs'))} in the 30 days before` : ''}</div></div>
+    <div class="card c4 kpi"><h3>Fitness signs, last 30 days</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div><div class="sub">Average pace</div><div class="v" style="font-size:32px">${pace(pA && Math.round(pA))}<small> /500m</small></div><div style="font-size:13px">${delta(pA, pB, 'lower', (a, b) => `${Math.abs(Math.round(a - b))} s ${a < b ? 'faster' : 'slower'}`)}</div></div>
+        <div><div class="sub">Power per heartbeat</div><div class="v" style="font-size:32px">${wA ? wA.toFixed(2) : '--'}<small> W/bpm</small></div><div style="font-size:13px">${delta(wA, wB, 'higher')}</div></div>
+      </div><p class="sub">More power for each heartbeat means your engine is getting stronger.</p></div>
+    <div class="card c8"><div class="cardhead"><div><h3>Weekly effort and training cycle</h3><div class="sub">Last 16 weeks. Dashed line: the week's target. Click a week to see its workouts.</div></div>
+      ${legend([['Rowing', 'var(--row)'], ['Running & other', 'var(--oth)'], ['Target', '', true]])}</div><div id="chWeeks"></div></div>
+    <div class="card c4"><div class="cardhead"><h3>Recent sessions</h3><button id="bAll">All workouts</button></div><div id="recent"></div></div>
+    <div class="card c12"><div class="cardhead"><div><h3>Training calendar</h3><div class="sub">Last 12 months. Brighter squares mean more effort that day.</div></div><div id="calLeg"></div></div><div id="cal" class="chart"></div></div>
+  </div>`;
+  const cw = cycleWeeks(), wks = []; for (let i = 15; i >= 0; i--) { const s = monday(ws - i * 7 * DAY + 12 * 3600e3); wks.push(s); }
+  const rowE = wks.map(s => rowsIn(s, nextMon(s)).reduce((a, r) => a + effortOf(r), 0)), othE = wks.map(s => otherEff(s, nextMon(s)));
+  const drawWeeks = () => barChart($('chWeeks'), wks.map(s => ({ label: dayShort(s), sub: phaseShort(cw[s]) })), [{ name: 'Rowing', color: 'var(--row)', vals: rowE }, { name: 'Running & other', color: 'var(--oth)', vals: othE }],
+    { h: 250, sub: true, targets: wks.map(s => cw[s]?.target ?? null), label: 'Weekly effort points',
+      tip: i => { const s = wks[i], c = cw[s], l = rowsIn(s, nextMon(s)); return `<b>Week of ${dayShort(s)}</b>${c ? ` · ${esc(phaseName(c))}` : ''}<br><i style="background:var(--row)"></i>Rowing: ${rowE[i]} points (${l.length} rows, ${hours(l.reduce((a, r) => a + r.secs, 0))})<br><i style="background:var(--oth)"></i>Running &amp; other: ${othE[i]} points${c ? `<br>Target: ${c.target} points (${Math.round((rowE[i] + othE[i]) / c.target * 100)}% reached)` : ''}`; },
+      onClick: i => { range = 0; typeF = 'all'; weekPick = wks[i]; cur = 'workouts'; render(); } });
+  drawWeeks();
+  const rec = [...D.log.slice(0, 8).map(r => ({ r, t: r.date })), ...otherAll().slice(0, 4).map(o => ({ o, t: o.date }))].sort((a, b) => b.t - a.t).slice(0, 8);
+  $('recent').innerHTML = rec.length ? `<table><tbody>${rec.map(x => x.r ? `<tr data-i="${D.log.indexOf(x.r)}" tabindex="0"><td>${esc(dayShort(x.t))}</td><td>${esc(x.r.name || 'Free row')}</td><td class="n">${km(x.r.dist)}</td><td class="n">${clock(x.r.secs)}</td></tr>`
+    : `<tr><td>${esc(dayShort(x.t))}</td><td style="color:var(--oth)">${esc(x.o.name || x.o.kind)}</td><td class="n">${x.o.dist ? km(x.o.dist) : ''}</td><td class="n">${clock(x.o.secs)}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">No sessions yet.</p>';
+  wireRows($('recent'));
+  $('bAll').onclick = () => { cur = 'workouts'; render(); };
+  drawCalendar();
+  onResize = () => { drawWeeks(); drawCalendar(); };
+}
+let weekPick = null;
+function drawCalendar() {
+  const box = $('cal'); if (!box) return; box.innerHTML = '';
+  const end = new Date(); end.setHours(0, 0, 0, 0); const start = monday(end.getTime() - 364 * DAY);
+  const eff = {}; const add = (t, v) => { const k = new Date(t).setHours(0, 0, 0, 0); eff[k] = (eff[k] || 0) + v; };
+  D.log.forEach(r => add(r.date, effortOf(r))); otherAll().forEach(o => add(o.date, o.effort || 0));
+  const weeks = Math.ceil((end.getTime() - start) / (7 * DAY)) + 1, W = Math.max(500, box.clientWidth), L = 34, cell = Math.min(18, (W - L) / weeks - 3), g = 3, H = 20 + 7 * (cell + g);
+  const STEPS = ['#12313b', '#0f5a57', '#108079', '#13a596', '#3fd1c0']; // one hue, dim to bright
+  const lvl = v => !v ? 0 : v < 30 ? 1 : v < 70 ? 2 : v < 130 ? 3 : 4;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': 'Training calendar' }, box);
+  ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].forEach((d, i) => { if (!d) return; const t = el('text', { x: 0, y: 20 + i * (cell + g) + cell - 4 }, svg); t.textContent = d; });
+  const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; box.appendChild(tip);
+  let lastM = -1;
+  for (let wI = 0; wI < weeks; wI++) for (let d = 0; d < 7; d++) {
+    const t = new Date(start); t.setDate(t.getDate() + wI * 7 + d); const k = t.getTime(); if (k > end.getTime()) continue;
+    const x = L + wI * (cell + g), y = 20 + d * (cell + g);
+    if (d === 0 && t.getMonth() !== lastM) { lastM = t.getMonth(); const tx = el('text', { x, y: 12 }, svg); tx.textContent = t.toLocaleDateString([], { month: 'short' }); }
+    const r = el('rect', { x, y, width: cell, height: cell, rx: 3, fill: STEPS[lvl(eff[k])] }, svg);
+    r.addEventListener('mouseenter', () => { const l = D.log.filter(w => new Date(w.date).setHours(0, 0, 0, 0) === k), o = otherAll().filter(w => new Date(w.date).setHours(0, 0, 0, 0) === k);
+      tip.innerHTML = `<b>${day(k)}</b><br>${eff[k] ? `${eff[k]} effort points` : 'Rest day'}${l.map(w => `<br>${esc(w.name || 'Free row')}, ${km(w.dist)}`).join('')}${o.map(w => `<br>${esc(w.name || w.kind)}`).join('')}`;
+      tip.hidden = false; const bw = box.clientWidth, px = x / W * bw, tw = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(bw - tw, px + 20)) + 'px'; tip.style.top = (y / H * box.clientHeight + 18) + 'px'; });
+    r.addEventListener('mouseleave', () => { tip.hidden = true; });
+  }
+  $('calLeg').innerHTML = `<div class="legend">Less ${STEPS.map(c => `<i style="background:${c};margin:0 2px 0 0"></i>`).join('')} More</div>`;
+}
+
+function renderTrends() {
+  const L = fRows().filter(r => r.secs >= 120).sort((a, b) => a.date - b.date);
+  $('main').innerHTML = `<h2>Trends</h2><p class="sub">Each dot is one row. The line is the average of your last 5 rows, so it shows the direction you're heading. Hover for details, click a dot to open the workout.</p>${filterBar()}
+    <div class="grid">
+      <div class="card"><div class="cardhead"><h3>Average pace</h3><span class="sub">per 500 m, higher up is faster</span></div><div id="tPace"></div></div>
+      <div class="card"><div class="cardhead"><h3>Power per heartbeat</h3><span class="sub">W/bpm, higher means fitter</span></div><div id="tWpb"></div></div>
+      <div class="card"><div class="cardhead"><h3>Average power</h3><span class="sub">watts</span></div><div id="tW"></div></div>
+      <div class="card"><div class="cardhead"><h3>Average heart rate</h3><span class="sub">bpm</span></div><div id="tHr"></div></div>
+      <div class="card"><div class="cardhead"><h3>Average stroke rate</h3><span class="sub">strokes per minute</span></div><div id="tSpm"></div></div>
+      <div class="card"><div class="cardhead"><h3>Coach score</h3><span class="sub">out of 100</span></div><div id="tScore"></div></div>
+      <div class="card c12"><div class="cardhead"><div><h3>Time in heart rate zones per week</h3><div class="sub">Max heart rate ${MX().v} bpm (${esc(MX().src)}). Most training should be in zones 1 and 2.</div></div>
+        ${legend(HZ.map(h => [`Zone ${h.n} ${h.name}`, ZCOL[h.n]]))}</div><div id="tZones"></div></div>
+      <div class="card c12"><div class="cardhead"><h3>Distance per week</h3>${legend([['Rowing', 'var(--row)']])}</div><div id="tDist"></div></div>
+    </div>`;
+  wireFilters();
+  const roll = pts => pts.map((p, i) => { const w = pts.slice(Math.max(0, i - 4), i + 1).map(q => q[1]); return [p[0], mean(w)]; });
+  const open = x => { const r = L.find(q => q.date === x); if (r) openWorkout(r); };
+  const tipFor = fmt => x => { const r = L.find(q => q.date === x); if (!r) return ''; return `<b>${esc(day(r.date))}</b><br>${esc(r.name || 'Free row')}<br>${km(r.dist)} in ${clock(r.secs)}<br>${fmt(r)}`; };
+  const trend = (id, f, col, fmt, extra = {}) => { const pts = L.map(r => [r.date, f(r)]).filter(p => p[1] != null && isFinite(p[1]));
+    lineChart($(id), [{ name: 'Row', color: col, pts, dots: true, line: false, op: .55, r: 4 }, { name: '5-row average', color: col, pts: roll(pts), width: 2.5, noHover: true }],
+      { xKind: 'date', h: 220, tip: tipFor(r => fmt(f(r), r)), onClick: open, yFmt: extra.yFmt || (v => Math.round(v)), ...extra }); };
+  const draw = () => {
+    trend('tPace', r => r.avgPace && r.secs >= 300 ? r.avgPace : null, 'var(--teal)', v => `${pace(v)} /500m`, { yInvert: true, yFmt: v => pace(Math.round(v)) });
+    trend('tWpb', r => analyse(r).wpb, 'var(--teal)', v => `${v.toFixed(2)} W/bpm`, { yFmt: v => v.toFixed(2) });
+    trend('tW', r => r.avgWatts, 'var(--amber)', v => `${Math.round(v)} W`);
+    trend('tHr', r => analyse(r).avgHr, 'var(--coral)', v => `${Math.round(v)} bpm`);
+    trend('tSpm', r => r.avgRate, '#cfe8ea', v => `${v} spm`);
+    trend('tScore', r => coach(r).score, 'var(--teal)', (v, r) => `Coach score ${v} (${coach(r).grade})`, { yMin: 0, yMax: 100 });
+    const s0 = range ? monday(Date.now() - range * DAY) : monday(L.length ? L[0].date : Date.now()), wks = []; for (let s = s0; s <= Date.now(); s = nextMon(s)) wks.push(s);
+    const z = wks.map(s => { const t = [0, 0, 0, 0, 0, 0]; L.filter(r => r.date >= s && r.date < nextMon(s)).forEach(r => zoneTimes(r, MX().v).forEach((v, i) => t[i] += v / 60)); return t; });
+    barChart($('tZones'), wks.map(s => ({ label: dayShort(s) })), HZ.map(h => ({ name: `Zone ${h.n} ${h.name}`, color: ZCOL[h.n], vals: z.map(t => Math.round(t[h.n])) })), { h: 240, yFmt: v => `${v} min`, label: 'Minutes in each heart rate zone per week' });
+    barChart($('tDist'), wks.map(s => ({ label: dayShort(s) })), [{ name: 'Rowing', color: 'var(--row)', vals: wks.map(s => L.filter(r => r.date >= s && r.date < nextMon(s)).reduce((a, r) => a + r.dist, 0)) }], { h: 200, yFmt: v => km(v), label: 'Distance per week' });
+  };
+  draw(); onResize = draw;
+}
+
+function renderWorkouts() {
+  let L = fRows();
+  if (weekPick) { const s = weekPick; L = D.log.filter(r => r.date >= s && r.date < nextMon(s)); }
+  const cols = [['date', 'Date'], ['name', 'Workout'], ['secs', 'Time', 1], ['dist', 'Distance', 1], ['avgPace', 'Avg /500m', 1], ['avgRate', 'Avg spm', 1], ['avgWatts', 'Avg W', 1], ['avgHr', 'Avg HR', 1], ['hrMax', 'Max HR', 1], ['effort', 'Effort', 1], ['score', 'Score', 1]];
+  const val = (r, k) => k === 'avgHr' ? analyse(r).avgHr : k === 'effort' ? effortOf(r) : k === 'score' ? coach(r).score : k === 'name' ? (r.name || 'Free row') : r[k];
+  L = [...L].sort((a, b) => { const x = val(a, sortK), y = val(b, sortK); if (x == null) return 1; if (y == null) return -1; return (x > y ? 1 : x < y ? -1 : 0) * sortDir; });
+  const tot = k => L.reduce((a, r) => a + (r[k] || 0), 0);
+  $('main').innerHTML = `<h2>Workouts</h2>${weekPick ? `<p>Showing the week of ${esc(dayShort(weekPick))}. <button id="bClearWeek">Show all</button></p>` : filterBar()}
+    <p class="sub">${L.length} rows · ${hours(tot('secs'))} · ${km(tot('dist'))}. Click a column title to sort, click a row for the full analysis.</p>
+    <div class="card c12"><div class="tbl"><table><thead><tr>${cols.map(([k, l, n]) => `<th data-sort="${k}" class="${n ? 'n' : ''}" aria-sort="${sortK === k ? (sortDir < 0 ? 'descending' : 'ascending') : 'none'}">${l}${sortK === k ? (sortDir < 0 ? ' ▼' : ' ▲') : ''}</th>`).join('')}</tr></thead><tbody>
+    ${L.map(r => { const a = analyse(r), pbs = pbsSetBy(r); return `<tr data-i="${D.log.indexOf(r)}" tabindex="0"><td>${esc(when(r.date))}</td><td>${esc(r.name || 'Free row')}${pbs.length ? ` <span class="gold" title="${esc(pbs.join(', '))}">★ PB</span>` : ''}</td><td class="n">${clock(r.secs)}</td><td class="n">${r.dist.toLocaleString()} m</td><td class="n">${pace(r.avgPace)}</td><td class="n">${r.avgRate ?? '--'}</td><td class="n">${r.avgWatts ?? '--'}</td><td class="n">${a.avgHr ? Math.round(a.avgHr) : '--'}</td><td class="n">${r.hrMax ?? '--'}</td><td class="n">${effortOf(r)}</td><td class="n">${coach(r).score}</td></tr>`; }).join('')}
+    </tbody></table>${L.length ? '' : '<p class="empty">No rows in this range.</p>'}</div></div>`;
+  if (weekPick) $('bClearWeek').onclick = () => { weekPick = null; range = 182; render(); }; else wireFilters();
+  document.querySelectorAll('th[data-sort]').forEach(th => th.onclick = () => { const k = th.dataset.sort; if (sortK === k) sortDir = -sortDir; else { sortK = k; sortDir = -1; } render(); });
+  wireRows($('main'));
+  onResize = null;
+}
+function wireRows(root) {
+  root.querySelectorAll('tr[data-i]').forEach(tr => { const go = () => openWorkout(D.log[+tr.dataset.i]); tr.onclick = go; tr.onkeydown = e => { if (e.key === 'Enter') go(); }; });
+}
+
+// ---------- one workout in depth ----------
+let openR = null;
+function smoothPace(S) { // pace over a ~30 s window, from the distance in the samples
+  const out = [];
+  for (let i = 0; i < S.length; i++) {
+    let j = i; while (j > 0 && S[i][0] - S[j - 1][0] <= 30) j--;
+    const dt = S[i][0] - S[j][0], dd = (S[i][4] ?? 0) - (S[j][4] ?? 0);
+    out.push([S[i][0], dt >= 10 && dd > 2 ? Math.min(300, dt / dd * 500) : null]);
+  }
+  return out;
+}
+function openWorkout(r) {
+  if (!r) return; openR = r;
+  const a = analyse(r), c = coach(r), S = (r.samples || []).filter(p => p[0] != null), mx = MX().v, zt = zoneTimes(r, mx), zsum = zt.reduce((x, y) => x + y, 0);
+  const sp = splitsOf(r), pbs = pbsSetBy(r), idx = D.log.indexOf(r), steps = r.plan && r.plan.steps ? r.plan.steps : [];
+  const cmpRows = Object.values(c.cmp).filter(m => m.you != null && (m.prev != null || m.avg != null));
+  $('sheetIn').innerHTML = `<div class="shtop"><h2 id="shTitle">${esc(r.name || 'Free row')}</h2>
+      <button id="shPrev" ${idx >= D.log.length - 1 ? 'disabled' : ''}>◀ Older</button><button id="shNext" ${idx <= 0 ? 'disabled' : ''}>Newer ▶</button><button class="primary" id="shClose">Close</button></div>
+    <p class="sub" style="margin-top:-8px">${esc(day(r.date))}, ${new Date(r.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${r.machine ? ` · ${esc(r.machine)}` : ''}${r.plan && r.plan.level ? ` · ${esc(r.plan.level)}` : ''}</p>
+    ${pbs.length ? `<p>${pbs.map(p => `<span class="pbtag">★ ${esc(p)}</span>`).join('')}</p>` : ''}
+    <div class="tiles">
+      <div><span>Time</span><b>${clock(r.secs)}</b></div><div><span>Distance</span><b>${r.dist.toLocaleString()} m</b></div>
+      <div><span>Avg pace /500m</span><b>${pace(r.avgPace)}</b></div><div><span>Avg stroke rate</span><b>${r.avgRate ?? '--'}</b></div>
+      <div><span>Avg power</span><b>${r.avgWatts ?? '--'} W</b></div><div><span>Avg / max heart rate</span><b>${a.avgHr ? Math.round(a.avgHr) : '--'} / ${r.hrMax ?? '--'}</b></div>
+      <div><span>Calories</span><b>${r.kcal ?? '--'}</b></div><div><span>Strokes</span><b>${r.strokes ?? '--'}</b></div><div><span>Effort points</span><b>${effortOf(r)}</b></div>
+    </div>
+    <div class="grid">
+      <div class="card c12"><div class="cardhead"><div><h3>Through the workout</h3><div class="sub">Hover any chart to read all four at that moment.${steps.length ? ' Shaded bands are the target stroke rates.' : ''}</div></div></div>
+        <h3 style="font-size:13px;color:var(--mute)">Pace /500m (higher up is faster)</h3><div id="dPace"></div>
+        <h3 style="font-size:13px;color:var(--mute);margin-top:8px">Stroke rate (spm)</h3><div id="dSpm"></div>
+        <h3 style="font-size:13px;color:var(--mute);margin-top:8px">Power (W)</h3><div id="dW"></div>
+        <h3 style="font-size:13px;color:var(--mute);margin-top:8px">Heart rate (bpm), background shows zones</h3><div id="dHr"></div></div>
+      <div class="card"><h3>Coach report</h3><div class="score" style="margin-top:8px"><div class="big">${c.score}</div><div><b>${esc(c.grade)}</b><ul class="notes">${c.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div></div></div>
+      <div class="card"><h3>Heart rate zones</h3>${zsum ? `<div class="zbar" role="img" aria-label="Time in zones">${zt.map((s, i) => s ? `<i style="width:${s / zsum * 100}%;background:${ZCOL[i]}" title="${i ? 'Zone ' + i : 'Below zone 1'}: ${clock(s)}"></i>` : '').join('')}</div>
+        <table><tbody>${zt.map((s, i) => `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${ZCOL[i]};margin-right:8px"></i>${i ? `Zone ${i} ${HZ[i - 1].name}` : 'Below zone 1'}</td><td class="n">${clock(s)}</td><td class="n">${Math.round(s / zsum * 100)}%</td></tr>`).join('')}</tbody></table>` : '<p class="empty">No heart rate in this row.</p>'}</div>
+      ${cmpRows.length ? `<div class="card"><h3>Compared with similar rows</h3><p class="sub">${c.n} earlier ${esc(planType(r))} rows of about this length.</p><table><thead><tr><th></th><th class="n">This row</th><th class="n">Last time</th><th class="n">Average of last 5</th></tr></thead><tbody>
+        ${cmpRows.map(m => { const cls = v => v == null ? '' : (m.better === 'lower' ? m.you < v : m.you > v) ? 'up' : m.you === v ? '' : 'down'; return `<tr><td>${m.label}</td><td class="n"><b>${m.fmt(m.you)}</b></td><td class="n ${cls(m.prev)}">${m.prev != null ? m.fmt(m.prev) : '--'}</td><td class="n ${cls(m.avg)}">${m.avg != null ? m.fmt(m.avg) : '--'}</td></tr>`; }).join('')}</tbody></table><p class="sub">Green: this row was better.</p></div>` : ''}
+      ${sp ? `<div class="card"><h3>Splits every ${sp.len.toLocaleString()} m</h3><div class="tbl" style="max-height:420px"><table><thead><tr><th>#</th><th class="n">Time</th><th class="n">/500m</th><th class="n">spm</th><th class="n">W</th><th class="n">HR</th></tr></thead><tbody>
+        ${sp.rows.map(x => `<tr${x.best ? ' class="gold"' : ''}><td>${x.k}${x.part ? ' (part)' : ''}${x.best ? ' ★' : ''}</td><td class="n">${clock(x.t)}</td><td class="n">${pace(Math.round(x.pace))}</td><td class="n">${x.spm ?? '--'}</td><td class="n">${x.w ?? '--'}</td><td class="n">${x.hr ?? '--'}</td></tr>`).join('')}</tbody></table></div><p class="sub">★ fastest split.</p></div>` : ''}
+    </div>`;
+  $('sheet').hidden = false; $('shClose').focus();
+  $('shClose').onclick = closeSheet; $('shPrev').onclick = () => openWorkout(D.log[idx + 1]); $('shNext').onclick = () => openWorkout(D.log[idx - 1]);
+  drawDetail(r, S, steps, mx);
+}
+function drawDetail(r, S, steps, mx) {
+  if (!$('dPace')) return;
+  const end = Math.max(r.secs, S.length ? S[S.length - 1][0] : 0), common = { xKind: 'secs', xMin: 0, xMax: end, h: 150, group: 'detail', free: false, left: 52 };
+  const tip = x => { let b = null; for (const p of S) if (!b || Math.abs(p[0] - x) < Math.abs(b[0] - x)) b = p; if (!b) return '';
+    const pc = smoothPace(S).find(q => q[0] === b[0]); let st = null; if (steps.length) { const k = stepAt({ steps }, b[0]).i; st = steps[Math.min(k, steps.length - 1)]; }
+    return `<b>${clock(b[0])}</b>${st ? ` · ${esc(st.label || st.zone || '')}` : ''}<br>Pace ${pace(pc && pc[1] ? Math.round(pc[1]) : null)} /500m<br>Rate ${b[1] ?? '--'} spm${st && st.spm ? ` (target ${st.spm[0]}-${st.spm[1]})` : ''}<br>Power ${b[2] ?? '--'} W<br>Heart ${b[3] ?? '--'} bpm${b[3] ? ` (zone ${zoneOf(b[3], mx)})` : ''}<br>Distance ${b[4] != null ? Math.round(b[4]).toLocaleString() + ' m' : '--'}`; };
+  const bands = []; let t = 0; steps.forEach(st => { if (st.spm) bands.push({ x0: t, x1: t + st.secs, y0: st.spm[0], y1: st.spm[1], color: 'var(--teal)' }); t += st.secs; });
+  const pPts = smoothPace(S), pv = pPts.map(p => p[1]).filter(v => v), pSorted = [...pv].sort((a, b) => a - b);
+  const pLo = pSorted.length ? pSorted[Math.floor(pSorted.length * .02)] : 90, pHi = pSorted.length ? pSorted[Math.floor(pSorted.length * .98)] : 180;
+  lineChart($('dPace'), [{ name: 'Pace', color: 'var(--teal)', pts: pPts.map(p => [p[0], p[1] == null ? null : Math.max(pLo - 5, Math.min(pHi + 5, p[1]))]), gap: 20 }], { ...common, yInvert: true, yFmt: v => pace(Math.round(v)), tip });
+  lineChart($('dSpm'), [{ name: 'Stroke rate', color: '#eaf6f6', pts: S.map(p => [p[0], p[1] || null]), gap: 20 }], { ...common, bands, tip });
+  lineChart($('dW'), [{ name: 'Power', color: 'var(--amber)', pts: S.map(p => [p[0], p[2] || null]), gap: 20 }], { ...common, yMin: 0, tip });
+  const hrv = S.map(p => p[3]).filter(v => v > 0), hb = [];
+  if (hrv.length) { const lo = Math.min(...hrv) - 5, hi = Math.max(...hrv) + 5;
+    HZ.forEach((h, i) => { const a = Math.round(h.lo * mx), b = i < 4 ? Math.round(HZ[i + 1].lo * mx) : 999; if (b > lo && a < hi) hb.push({ x0: 0, x1: end, y0: Math.max(lo, a), y1: Math.min(hi, b), color: ZCOL[h.n], op: .16, noFit: true }); });
+    lineChart($('dHr'), [{ name: 'Heart rate', color: 'var(--coral)', pts: S.map(p => [p[0], p[3] || null]), gap: 20 }], { ...common, yMin: lo, yMax: hi, bands: hb, tip }); }
+  else $('dHr').innerHTML = '<p class="empty">No heart rate in this row.</p>';
+}
+function closeSheet() { $('sheet').hidden = true; openR = null; }
+$('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet();
+  if (!$('sheet').hidden && openR) { const i = D.log.indexOf(openR); if (e.key === 'ArrowLeft' && D.log[i + 1]) openWorkout(D.log[i + 1]); if (e.key === 'ArrowRight' && i > 0) openWorkout(D.log[i - 1]); } });
+
+// ---------- personal bests ----------
+let pbSel = 'd2000';
+function renderPBs() {
+  const L = [...D.log].sort((a, b) => a.date - b.date), best = {};
+  L.forEach(r => { const e = effortsOf(r); PB_DEFS.forEach(d => { const v = e[d.k]; if (v == null) return; if (!best[d.k] || isBetter(d, v, best[d.k].v)) best[d.k] = { v, r }; }); });
+  if (!best[pbSel]) pbSel = PB_DEFS.find(d => best[d.k])?.k || 'longest';
+  const def = PB_DEFS.find(d => d.k === pbSel);
+  $('main').innerHTML = `<h2>Personal bests</h2><p class="sub">Your best ever for each distance and time, found inside any row (so a 2k PB can come from the middle of a 5k). Click one to see how it has improved.</p>
+    <div class="grid"><div class="card c4"><table><thead><tr><th>Best</th><th class="n">Result</th><th>When</th></tr></thead><tbody>
+      ${PB_DEFS.map(d => { const b = best[d.k]; return `<tr data-pb="${d.k}" tabindex="0" style="cursor:pointer;${d.k === pbSel ? 'background:#16404c' : ''}"><td>${esc(d.label)}</td><td class="n"><b>${b ? d.fmt(b.v) : '--'}</b></td><td>${b ? esc(dayShort(b.r.date)) : ''}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div class="card c8"><div class="cardhead"><div><h3>${esc(def.label)} over time</h3><div class="sub">Dots: your result in each row that covered it. Line: your best so far. Click a dot to open that row.</div></div>${legend([['Row result', 'var(--mute)'], ['Best so far', 'var(--amber)']])}</div><div id="pbChart"></div></div></div>`;
+  document.querySelectorAll('tr[data-pb]').forEach(tr => { const go = () => { pbSel = tr.dataset.pb; render(); }; tr.onclick = go; tr.onkeydown = e => { if (e.key === 'Enter') go(); }; });
+  const draw = () => {
+    const pts = L.map(r => [r.date, effortsOf(r)[pbSel] ?? null]).filter(p => p[1] != null); let b = null;
+    const step = []; pts.forEach(p => { if (b == null || isBetter(def, p[1], b)) b = p[1]; step.push([p[0], b]); });
+    if (step.length) step.push([Date.now(), b]);
+    lineChart($('pbChart'), [{ name: 'Row result', color: 'var(--mute)', pts, dots: true, line: false, op: .8 }, { name: 'Best so far', color: 'var(--amber)', pts: step, width: 2.5, noHover: true }],
+      { xKind: 'date', h: 300, yInvert: def.better === 'lower', yFmt: def.ax, onClick: x => { const r = L.find(q => q.date === x); if (r) openWorkout(r); },
+        tip: x => { const r = L.find(q => q.date === x); if (!r) return ''; return `<b>${esc(day(r.date))}</b><br>${esc(r.name || 'Free row')}<br>${esc(def.label)}: ${def.fmt(effortsOf(r)[pbSel])}`; } });
+  };
+  draw(); onResize = draw;
+}
+
+// ---------- running and other training ----------
+const KCOL = { Run: 'var(--oth)', Ride: '#e9a15b', Walk: '#8fb0b6', Gym: '#e271a8', Swim: '#5aa7f0', Row: '#13a596', Other: '#b9c6c9' };
+function renderOther() {
+  const O = otherAll().filter(o => inRange(o.date)), kinds = [...new Set(O.map(o => o.kind || 'Other'))];
+  const s0 = range ? monday(Date.now() - range * DAY) : monday(O.length ? O[O.length - 1].date : Date.now()), wks = []; for (let s = s0; s <= Date.now(); s = nextMon(s)) wks.push(s);
+  const runs = O.filter(o => o.kind === 'Run' && o.dist > 0 && o.secs > 0);
+  $('main').innerHTML = `<h2>Running &amp; other training</h2><p class="sub">Read from Strava (or added by hand) in the app. Rowing from Strava is left out so it isn't counted twice.</p>${filterBar(false)}
+    <div class="grid">
+      <div class="card c3 kpi"><h3>Sessions</h3><div class="v">${O.length}</div><div class="sub">${kinds.map(k => { const n = O.filter(o => (o.kind || 'Other') === k).length; return `${n} ${k === 'Gym' ? 'gym session' : k.toLowerCase()}${n === 1 ? '' : 's'}`; }).join(', ') || 'none in this range'}</div></div>
+      <div class="card c3 kpi"><h3>Time</h3><div class="v">${hours(O.reduce((a, o) => a + (o.secs || 0), 0))}</div></div>
+      <div class="card c3 kpi"><h3>Running distance</h3><div class="v">${km(runs.reduce((a, o) => a + o.dist, 0))}</div></div>
+      <div class="card c3 kpi"><h3>Effort points</h3><div class="v">${O.reduce((a, o) => a + (o.effort || 0), 0)}</div><div class="sub">Counted in your training cycle.</div></div>
+      <div class="card c12"><div class="cardhead"><h3>Effort per week</h3>${legend([['Rowing', 'var(--row)'], ...kinds.map(k => [k, KCOL[k] || KCOL.Other])])}</div><div id="oWeeks"></div></div>
+      ${runs.length ? `<div class="card c12"><div class="cardhead"><h3>Running pace</h3><span class="sub">minutes per km, higher up is faster</span></div><div id="oPace"></div></div>` : ''}
+      <div class="card c12"><div class="tbl"><table><thead><tr><th>Date</th><th>Session</th><th>Type</th><th class="n">Time</th><th class="n">Distance</th><th class="n">Pace /km</th><th class="n">Avg HR</th><th class="n">Effort</th><th>From</th></tr></thead><tbody>
+        ${O.map(o => `<tr><td>${esc(when(o.date))}</td><td>${esc(o.name || o.kind)}</td><td>${esc(o.kind || 'Other')}</td><td class="n">${clock(o.secs)}</td><td class="n">${o.dist ? km(o.dist) : '--'}</td><td class="n">${o.dist > 0 && o.secs ? pace(Math.round(o.secs / (o.dist / 1000))) : '--'}</td><td class="n">${o.avgHr ?? '--'}</td><td class="n">${o.effort ?? '--'}</td><td>${o.src === 'strava' ? 'Strava' : 'Added by hand'}</td></tr>`).join('')}
+      </tbody></table>${O.length ? '' : '<p class="empty">No running or other sessions in this range.</p>'}</div></div></div>`;
+  wireFilters();
+  const draw = () => {
+    barChart($('oWeeks'), wks.map(s => ({ label: dayShort(s) })), [{ name: 'Rowing', color: 'var(--row)', vals: wks.map(s => rowsIn(s, nextMon(s)).reduce((a, r) => a + effortOf(r), 0)) },
+      ...kinds.map(k => ({ name: k, color: KCOL[k] || KCOL.Other, vals: wks.map(s => otherIn(s, nextMon(s)).filter(o => (o.kind || 'Other') === k).reduce((a, o) => a + (o.effort || 0), 0)) }))], { h: 240, label: 'Effort per week by activity' });
+    if ($('oPace')) { const pts = runs.map(o => [o.date, o.secs / (o.dist / 1000)]).reverse();
+      lineChart($('oPace'), [{ name: 'Run', color: 'var(--oth)', pts, dots: true, line: false }], { xKind: 'date', yInvert: true, yFmt: v => pace(Math.round(v)), h: 220,
+        tip: x => { const o = runs.find(q => q.date === x); return o ? `<b>${esc(day(o.date))}</b><br>${esc(o.name || 'Run')}<br>${km(o.dist)} in ${clock(o.secs)}<br>${pace(Math.round(o.secs / (o.dist / 1000)))} /km${o.avgHr ? `<br>Avg HR ${o.avgHr}` : ''}` : ''; } }); }
+  };
+  draw(); onResize = draw;
+}
+
+// ---------- demo data (only when asked for) ----------
+function demoData() {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const log = [], other = [], now = Date.now(), types = [['HIIT', 20, 'hiit'], ['Endurance', 40, 'endurance'], ['Pyramid', 30, 'pyramid'], ['Heart rate zone 2', 45, 'hrz'], ['Tempo', 30, 'tempo']];
+  for (let d = 150; d >= 1; d--) {
+    if (rnd() < .5) continue;
+    const [type, min] = types[Math.floor(rnd() * types.length)], secs = Math.round(min * 60 * (.85 + rnd() * .3)), fit = 1 - d / 150 * .08;
+    const steps = [{ zone: 'warm', secs: 300, spm: [18, 20] }, { zone: type === 'HIIT' ? 'hard' : 'steady', secs: secs - 480, spm: type === 'HIIT' ? [26, 30] : [20, 22] }, { zone: 'cool', secs: 180, spm: [16, 20] }];
+    const S = []; let dist = 0, spmSum = 0;
+    for (let t = 0; t <= secs; t += 5) {
+      const hard = type === 'HIIT' ? (Math.floor(t / 60) % 2 === 0 && t > 300 && t < secs - 180) : t > 300 && t < secs - 180;
+      const w = Math.round((hard ? 175 : 115) * fit * (.92 + rnd() * .16)), spm = Math.round((hard ? 26 : 20) + rnd() * 3);
+      dist += 5 * Math.pow(w / 2.8, 1 / 3); // Concept2 formula: speed (m/s) = (watts / 2.8)^(1/3)
+      const hr = Math.round(100 + (hard ? 45 : 25) * (1 - Math.exp(-t / 240)) + t / secs * 8 - (fit - .92) * 60);
+      S.push([t, spm, w, hr, Math.round(dist)]); spmSum += spm;
+    }
+    const W = mean(S.map(p => p[2])), date = new Date(now - d * DAY).setHours(7 + Math.floor(rnd() * 12), Math.floor(rnd() * 60), 0, 0);
+    log.push({ date, secs, dist: Math.round(dist), strokes: Math.round(secs / 60 * 23), kcal: Math.round(secs / 60 * 11), avgPace: Math.round(secs / (dist / 500)), avgRate: Math.round(spmSum / S.length * 10) / 10, avgWatts: Math.round(W), hrMax: Math.max(...S.map(p => p[3])),
+      name: `${type} · ${min} min`, machine: 'MRK-R15 (demo)', samples: S, plan: { title: `${type} · ${min} min`, type, minutes: min, level: 'Medium', steps } });
+  }
+  for (let d = 120; d >= 1; d -= 3 + Math.floor(rnd() * 4)) { const secs = 1800 + Math.floor(rnd() * 1800), dist = Math.round(secs / (330 - (120 - d) * .2) * 1000);
+    other.push({ id: 's' + d, date: new Date(now - d * DAY).setHours(18, 0, 0, 0), kind: 'Run', name: 'Evening run', secs, dist, avgHr: 150, effort: Math.round(secs / 60 * 2.6), src: 'strava' }); }
+  const ws = monday(now), weeks = {}; let tg = 400;
+  for (let i = 9; i >= 0; i--) { const s = monday(ws - i * 7 * DAY + 12 * 3600e3), n = (9 - i) % 4; weeks[s] = n === 3 ? { phase: 'rest', n: 1, target: Math.round(tg * .65), reason: 'Three build weeks done. An easier week.' } : { phase: 'build', n: n + 1, target: tg = Math.round(tg * 1.1), reason: 'You reached your target, so this week goes up about 10%.' }; }
+  return { log, other, keys: { 'rowerlive.hr': JSON.stringify({ age: 44 }), 'rowerlive.cycle': JSON.stringify({ weeks }) } };
+}
+
+// ---------- start ----------
+let onResize = null, rsT = null;
+window.addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { onResize && onResize(); if (openR && !$('sheet').hidden) drawDetail(openR, (openR.samples || []).filter(p => p[0] != null), openR.plan && openR.plan.steps ? openR.plan.steps : [], MX().v); }, 150); });
+(function start() {
+  if (new URLSearchParams(location.search).has('demo')) { setData(demoData(), 'demo'); render(); return; }
+  const v = view();
+  if (!v.token) { showSetup(); return; }
+  try { const c = JSON.parse(localStorage.getItem(CKEY)); if (c && (c.log || c.other)) { setData(c, 'sync'); D.at = c.at || 0; render(); } } catch (e) {}
+  if (!D.log.length && !D.other.length) { $('main').innerHTML = '<p class="empty">Loading your synced workouts...</p>'; }
+  refresh(!!D.log.length);
+  setInterval(() => { if (!document.hidden && view().token) refresh(true); }, 5 * 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && view().token && Date.now() - D.at > 60e3) refresh(true); });
+})();
+</script>
+</body>
+</html>
