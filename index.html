@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="rl-build" content="20261208221512">
+<meta name="rl-build" content="20261209205726">
 <title>RowerLive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -616,6 +616,25 @@ function render() {
 let w = null;
 const LOGKEY = 'rowerlive.workouts';
 const loadLog = () => { try { return JSON.parse(localStorage.getItem(LOGKEY)) || []; } catch (e) { return []; } };
+// Repairs rows saved before the jump guard: a distance step no rower can make is replaced by the typical step
+// around it, and strokes/kcal that the same glitch inflated are worked out again from the samples.
+function repairRow(r) {
+  const S = (r.samples || []).filter(p => p[0] != null && p[4] != null); if (S.length < 3 || r.fix) return false;
+  const steps = S.slice(1).map((p, i) => [p[0] - S[i][0], p[4] - S[i][4]]);
+  const bad = ([dt, d]) => d < 0 || d > COUNT_MAX.dist[0] * Math.max(1, dt) + COUNT_MAX.dist[1];
+  if (!steps.some(bad)) return false;
+  const good = steps.filter(x => !bad(x) && x[0] > 0).map(([dt, d]) => d / dt).sort((a, b) => a - b), mps = good.length ? good[good.length >> 1] : 0;
+  const lastRaw = S[S.length - 1][4]; let d = S[0][4], removed = 0;
+  steps.forEach((x, i) => { if (bad(x)) { removed += x[1] - Math.round(mps * x[0]); x[1] = Math.round(mps * x[0]); } d += x[1]; S[i + 1][4] = d; });
+  const fixedDist = Math.max(d, r.dist - removed > 0 && Math.abs(r.dist - lastRaw) < 200 ? r.dist - removed : d);
+  const fix = { dist: r.dist, strokes: r.strokes, kcal: r.kcal, avgPace: r.avgPace, avgRate: r.avgRate };
+  r.dist = fixedDist; r.avgPace = r.dist > 0 ? Math.round(r.secs / (r.dist / 500)) : null;
+  const rates = S.map(p => p[1]).filter(v => v > 0), mins = r.secs / 60;
+  if (r.avgRate > 60 && rates.length) { r.avgRate = Math.round(rates.reduce((a, b) => a + b, 0) / rates.length * 10) / 10; r.strokes = Math.round(r.avgRate * mins); }
+  if (r.kcal > 25 * mins) r.kcal = Math.round((4 * (r.avgWatts || 0) + 300) * r.secs / 3600); // Concept2's estimate when the rower's own is garbled
+  r.fix = fix; return true;
+}
+function repairLog() { const log = loadLog(); if (log.filter(repairRow).length) { saveLog(log); mxCache = null; } }
 const saveLog = a => { try { localStorage.setItem(LOGKEY, JSON.stringify(a)); return true; } catch (e) { return false; } };
 
 function summary() {
@@ -627,12 +646,21 @@ function summary() {
     avgWatts: w.wattN ? Math.round(w.wattSum / w.wattN) : null, hrMax: w.hrMax || null,
     name: w.plan ? w.plan.title : w.goal ? w.goal.title : 'Free row', machine: rowerDev?.name || (demoTimer ? 'Demo' : '') };
 }
+// The most each counter can really grow per second (a world-class sprint is about 6.5 m/s), plus slack for a late packet.
+const COUNT_MAX = { dist: [15, 30], strokes: [1, 4], kcal: [0.5, 5] }, COUNT_RESET = { dist: 50, strokes: 5, kcal: 5 };
 function accumulate() {
   if (!w) return;
+  const now = Date.now(), dt = Math.min(60, Math.max(1, (now - (w.lastAt || now)) / 1000)); w.lastAt = now;
   for (const k of ['dist', 'strokes', 'kcal']) {
     const v = m[k]; if (v == null) continue;
     const prev = w.last[k];
-    if (w.running && !w.pausedAt && prev != null && v !== prev) w[k] += v > prev ? v - prev : v; // v < prev: rower reset to 0
+    if (w.running && !w.pausedAt && prev != null && v !== prev) {
+      // A real step is small. A drop to near zero is the rower resetting its own counter. Anything else is a
+      // garbled reading (e.g. 2026-12-09: one bad packet made the next good one add the rower's whole total).
+      const d = v - prev, ok = d > 0 ? d <= COUNT_MAX[k][0] * dt + COUNT_MAX[k][1] : v <= COUNT_RESET[k];
+      if (ok) w[k] += d > 0 ? d : v;
+      else if ((w.glitch ||= []).length < 30) w.glitch.push([Math.round((now - w.startedAt) / 1000), k, prev, v, rawHex]);
+    }
     w.last[k] = v;
   }
   if (!w.running || w.pausedAt) return;
@@ -679,6 +707,7 @@ function stopWorkout() {
   const smp = w.samples || [];
   s.samples = smp.filter((p, i) => p[0] % 5 === 0 || i === smp.length - 1);
   if (w.goal) s.goal = { kind: w.goal.kind, v: w.goal.v, title: w.goal.title };
+  if (w.glitch) s.glitch = w.glitch;
   s.plan = w.plan ? { title: w.plan.title, type: w.plan.custom ? w.plan.name : TYPES.find(t => t.id === w.plan.type)?.name, custom: w.plan.custom || undefined, minutes: w.plan.minutes, level: w.plan.level, steps: w.plan.steps } : null;
   mxCache = null;
   const log = loadLog(); log.unshift(s);
@@ -2144,6 +2173,8 @@ function pills() {
 function setStatus(text, live) { const s = $('status'); s.textContent = text; s.className = live ? 'live' : ''; }
 function showMsg(text, ok) { const el = $('msg'); el.textContent = text || ''; el.className = ok ? 'ok' : ''; }
 
+let rawHex = ''; // last raw rower packet, kept with any garbled reading so it can be looked at later
+const hexOf = dv => Array.from({ length: dv.byteLength }, (_, i) => dv.getUint8(i).toString(16).padStart(2, '0')).join(' ');
 // FTMS Rower Data (0x2AD1), little-endian. Bit 0 is inverted: 0 means stroke rate + count are present.
 function parseRower(dv) {
   let o = 0; const out = {};
@@ -2208,7 +2239,7 @@ async function startRower() {
   try { svc = await server.getPrimaryService(FTMS); }
   catch (e) { showMsg(`${rowerDev.name || 'This device'} doesn't offer the standard Fitness Machine (FTMS) service. Tell Claude your rower model.`); rowerDev.gatt.disconnect(); return; }
   const ch = await svc.getCharacteristic(ROWER_DATA);
-  if (!ch._wired) { ch._wired = true; ch.addEventListener('characteristicvaluechanged', e => { Object.assign(m, parseRower(e.target.value)); lastData = Date.now(); accumulate(); render(); }); }
+  if (!ch._wired) { ch._wired = true; ch.addEventListener('characteristicvaluechanged', e => { rawHex = hexOf(e.target.value); Object.assign(m, parseRower(e.target.value)); lastData = Date.now(); accumulate(); render(); }); }
   await ch.startNotifications();
   // Some rowers only stream after "Request Control" (opcode 0x00).
   try { const cp = await svc.getCharacteristic(CONTROL); await cp.startNotifications(); await cp.writeValue(new Uint8Array([0])); ctrlPoint = cp; } catch (e) {}
@@ -2406,7 +2437,7 @@ async function syncNow(manual) {
       for (const [k, v] of Object.entries(setLocal)) { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); localChanged = true; }
     } catch (e) { throw new Error("this device's storage is full"); }
     finally { synWriting = false; }
-    if (localChanged) { mxCache = null; othCache = null; if (setLocal['rowerlive.pick']) { try { pick = JSON.parse(setLocal['rowerlive.pick']) || pick; } catch (e) {} } }
+    if (localChanged) { repairLog(); mxCache = null; othCache = null; if (setLocal['rowerlive.pick']) { try { pick = JSON.parse(setLocal['rowerlive.pick']) || pick; } catch (e) {} } }
     // Send what changed.
     const want = { [SYNFILE]: JSON.stringify({ app: 'RowerLive sync', v: 1, other: out.o, custom: out.c, dead, keys }) };
     const byMonth = {}; for (const r of out.w) (byMonth[monthOf(r.date)] = byMonth[monthOf(r.date)] || []).push(r);
@@ -2492,6 +2523,7 @@ function applyUpdate() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 setInterval(() => { if (updReady) applyUpdate(); else if (!document.hidden && !(w && w.running)) checkUpdate(); }, 10 * 60e3);
 checkUpdate();
+repairLog();
 render();
 autoConnect();
 if (offerResume() === false) backupReminder();
