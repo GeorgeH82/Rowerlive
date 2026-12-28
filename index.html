@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="rl-build" content="20261209205726">
+<meta name="rl-build" content="20261228175003">
 <title>RowerLive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -708,7 +708,7 @@ function stopWorkout() {
   s.samples = smp.filter((p, i) => p[0] % 5 === 0 || i === smp.length - 1);
   if (w.goal) s.goal = { kind: w.goal.kind, v: w.goal.v, title: w.goal.title };
   if (w.glitch) s.glitch = w.glitch;
-  s.plan = w.plan ? { title: w.plan.title, type: w.plan.custom ? w.plan.name : TYPES.find(t => t.id === w.plan.type)?.name, custom: w.plan.custom || undefined, minutes: w.plan.minutes, level: w.plan.level, steps: w.plan.steps } : null;
+  s.plan = w.plan ? { title: w.plan.title, type: w.plan.custom ? w.plan.name : TYPES.find(t => t.id === w.plan.type)?.name, custom: w.plan.custom || undefined, minutes: w.plan.minutes, level: w.plan.level, resSet: w.plan.resSet, steps: w.plan.steps } : null;
   mxCache = null;
   const log = loadLog(); log.unshift(s);
   const ok = saveLog(log);
@@ -848,16 +848,19 @@ menu.addEventListener('click', () => { menu.hidden = true; $('bMore').setAttribu
 document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== $('bMore')) { menu.hidden = true; $('bMore').setAttribute('aria-expanded', 'false'); } });
 // ---- Guided workouts: plan generator, picker and live guidance.
 // Resistance is on the Merach R15's 1–16 scale.
+// RES_SET marks which set of default resistances a guided workout used. Bump it when the res values below change:
+// heart rate per watt isn't comparable across sets (the rower's watts follow stroke rate, not resistance).
+const RES_SET = 2; // 1 (unmarked) = until Dec 2026; 2 = raised 1 to 3 levels because heart rate stayed under target
 const ZONES = {
-  warm:   { label: 'Warm-up',       spm: [18, 20], res: 4,  h: .3,  col: '#3f8f9b' },
-  cool:   { label: 'Cool-down',     spm: [16, 20], res: 3,  h: .25, col: '#3f8f9b' },
-  easy:   { label: 'Easy',          spm: [18, 20], res: 4,  h: .3,  col: '#3f8f9b' },
-  rest:   { label: 'Recover',       spm: [16, 20], res: 3,  h: .2,  col: '#2f6f7a' },
-  steady: { label: 'Steady',        spm: [20, 22], res: 6,  h: .5,  col: '#19c3b2' },
-  strong: { label: 'Strong',        spm: [24, 26], res: 8,  h: .7,  col: '#f2b33d' },
-  hard:   { label: 'Hard',          spm: [26, 30], res: 10, h: .85, col: '#ff8a4c' },
-  max:    { label: 'All out',       spm: [30, 34], res: 11, h: 1,   col: '#ff6b57' },
-  power:  { label: 'Power strokes', spm: [16, 20], res: 13, h: .8,  col: '#c77dff' },
+  warm:   { label: 'Warm-up',       spm: [18, 20], res: 6,  h: .3,  col: '#3f8f9b' },
+  cool:   { label: 'Cool-down',     spm: [16, 20], res: 4,  h: .25, col: '#3f8f9b' },
+  easy:   { label: 'Easy',          spm: [18, 20], res: 6,  h: .3,  col: '#3f8f9b' },
+  rest:   { label: 'Recover',       spm: [16, 20], res: 4,  h: .2,  col: '#2f6f7a' },
+  steady: { label: 'Steady',        spm: [20, 22], res: 9,  h: .5,  col: '#19c3b2' },
+  strong: { label: 'Strong',        spm: [24, 26], res: 11, h: .7,  col: '#f2b33d' },
+  hard:   { label: 'Hard',          spm: [26, 30], res: 12, h: .85, col: '#ff8a4c' },
+  max:    { label: 'All out',       spm: [30, 34], res: 13, h: 1,   col: '#ff6b57' },
+  power:  { label: 'Power strokes', spm: [16, 20], res: 15, h: .8,  col: '#c77dff' },
 };
 const TYPES = [
   { id: 'goal', name: 'Distance or time', blurb: 'Row a set distance or time, like 2k or 30 minutes, and race a pace boat.' },
@@ -929,7 +932,7 @@ function makePlan(type, minutes, level, shift = 0, wl = 1) {
   else if (M > 0) main.push(step('steady', M));
   const steps = [step('warm', wu), ...main.filter(s => s.secs > 0), step('cool', cd)];
   const t = TYPES.find(x => x.id === type);
-  return { type, minutes, level, shift, title: `${t.name} · ${fmtLen(minutes)} · ${LEVELS[level]}`, steps };
+  return { type, minutes, level, shift, resSet: RES_SET, title: `${t.name} · ${fmtLen(minutes)} · ${LEVELS[level]}`, steps };
 }
 
 // ---- Picker
@@ -1301,21 +1304,28 @@ function analyse(r) {
   } else out.completion = 1;
   return out;
 }
+const resSet = r => r.plan?.resSet || 1; // default-resistance set the row used
+// Power per heartbeat of two weeks, using only rows on resistance sets that both weeks have. Null if there are none.
+function wpbVs(cur, prev) {
+  const of = (l, k) => l.filter(r => k.has(resSet(r))).map(r => analyse(r).wpb).filter(v => v);
+  const sets = l => new Set(l.filter(r => analyse(r).wpb).map(resSet)), a = sets(cur.list), both = new Set([...sets(prev.list)].filter(k => a.has(k)));
+  return both.size ? { cur: mean(of(cur.list, both)), prev: mean(of(prev.list, both)) } : null;
+}
 function similarTo(r, log) {
   const type = planType(r), secs = r.secs;
   return log.filter(x => x !== r && x.date < r.date && planType(x) === type && Math.abs(x.secs - secs) <= secs * .3);
 }
 function coach(r, log) {
   const a = analyse(r), sim = similarTo(r, log);
-  const prev = sim[0] || null;
+  const prev = sim[0] || null, same = x => resSet(x) === resSet(r), prevHr = prev && same(prev) ? analyse(prev) : null;
   const pa = sim.slice(0, 5).map(x => ({ x, a: analyse(x) }));
   const avgOf = f => mean(pa.map(f).filter(v => v != null && isFinite(v)));
   const cmp = {
     pace: { you: r.avgPace, prev: prev?.avgPace, avg: avgOf(p => p.x.avgPace), better: 'lower', fmt: v => pace(Math.round(v)) },
     watts: { you: r.avgWatts, prev: prev?.avgWatts, avg: avgOf(p => p.x.avgWatts), better: 'higher', fmt: v => `${Math.round(v)} W` },
     dist: { you: r.dist / (r.secs / 60), prev: prev ? prev.dist / (prev.secs / 60) : null, avg: avgOf(p => p.x.dist / (p.x.secs / 60)), better: 'higher', fmt: v => `${Math.round(v)} m/min` },
-    wpb: { you: a.wpb, prev: prev ? analyse(prev).wpb : null, avg: avgOf(p => p.a.wpb), better: 'higher', fmt: v => `${v.toFixed(2)} W/bpm` },
-    hr: { you: a.avgHr, prev: prev ? analyse(prev).avgHr : null, avg: avgOf(p => p.a.avgHr), better: 'lower', fmt: v => `${Math.round(v)} bpm` },
+    wpb: { you: a.wpb, prev: prevHr?.wpb, avg: avgOf(p => same(p.x) ? p.a.wpb : null), better: 'higher', fmt: v => `${v.toFixed(2)} W/bpm` },
+    hr: { you: a.avgHr, prev: prevHr?.avgHr, avg: avgOf(p => same(p.x) ? p.a.avgHr : null), better: 'lower', fmt: v => `${Math.round(v)} bpm` },
   };
   // Score: weighted parts that exist, rescaled to 100.
   const parts = [];
@@ -1855,7 +1865,8 @@ function weekCoach(cur, prev) {
       notes.push(`That's ${Math.abs(Math.round(d))}% ${d >= 0 ? 'more' : 'less'} time than the week before.`);
       if (d > 30) tips.push('Big jump in volume this week. Keep next week about the same so your body can catch up.');
     }
-    if (cur.wpb && prev.wpb) { const d = (cur.wpb / prev.wpb - 1) * 100;
+    const vs = wpbVs(cur, prev);
+    if (vs) { const d = (vs.cur / vs.prev - 1) * 100;
       notes.push(Math.abs(d) < 1 ? 'Your power per heartbeat held steady.' : `Your power per heartbeat went ${d > 0 ? 'up' : 'down'} ${Math.abs(Math.round(d))}%${d > 2 ? ', so your fitness is improving' : d < -2 ? '. Tiredness, sleep or heat can do that; watch it next week' : ''}.`); }
     if (cur.score != null) notes.push(`Average coach score: ${Math.round(cur.score)} out of 100.`);
     const types = Object.keys(cur.mix);
@@ -1880,13 +1891,14 @@ function renderWeek() {
   $('wkTitle').textContent = `Week of ${fmtD(ws)} – ${fmtD(ws + 6 * DAY)}${weekOff === 0 ? ' (this week)' : ''}`;
   $('wkNext').disabled = weekOff === 0;
   const chg = (a, b, better) => { if (!b) return ''; const d = (a / b - 1) * 100; if (Math.abs(d) < 1) return 'same as last week'; return `${d > 0 ? '▲' : '▼'} ${Math.abs(Math.round(d))}% vs last week`; };
+  const vs = wpbVs(cur, prev);
   const stats = [
     ['Workouts', String(cur.n), cur.n - prev.n ? `${cur.n > prev.n ? '▲' : '▼'} ${Math.abs(cur.n - prev.n)} vs last week` : prev.n ? 'same as last week' : ''],
     ['Time', clock(cur.secs), chg(cur.secs, prev.secs)],
     ['Distance', `${(cur.dist / 1000).toFixed(1)} km`, chg(cur.dist, prev.dist)],
     ['Calories', `${cur.kcal} kcal`, chg(cur.kcal, prev.kcal)],
     ['Coach score', cur.score != null ? String(Math.round(cur.score)) : '--', cur.score != null && prev.score != null ? chg(cur.score, prev.score) : ''],
-    ['Power per heartbeat', cur.wpb ? `${cur.wpb.toFixed(2)} W/bpm` : '--', cur.wpb && prev.wpb ? chg(cur.wpb, prev.wpb) : ''],
+    ['Power per heartbeat', cur.wpb ? `${cur.wpb.toFixed(2)} W/bpm` : '--', vs ? chg(vs.cur, vs.prev) : ''],
   ];
   $('wkStats').replaceChildren(...stats.map(([l, v, d]) => { const el = document.createElement('div'); el.className = 'mini';
     el.innerHTML = '<div class="lab"></div><div class="v"></div><div class="sub"></div>';
@@ -2080,7 +2092,8 @@ const weekEffort = (ws, log) => log.filter(r => r.date >= ws && r.date < nextMon
 function tiredSigns(ws, log) {
   const a = weekData(ws, log), b = weekData(ws - 7 * DAY, log), why = [];
   if (a.score != null && b.score != null && b.score - a.score >= 10) why.push(`your coach scores dropped ${Math.round(b.score - a.score)} points`);
-  if (a.wpb && b.wpb && a.wpb / b.wpb - 1 <= -.05) why.push(`your power per heartbeat fell ${Math.round((1 - a.wpb / b.wpb) * 100)}%`);
+  const vs = wpbVs(a, b);
+  if (vs && vs.cur / vs.prev - 1 <= -.05) why.push(`your power per heartbeat fell ${Math.round((1 - vs.cur / vs.prev) * 100)}%`);
   const dr = a.list.map(r => analyse(r).drift).filter(v => v != null);
   if (dr.length && mean(dr) > 8) why.push('your heart rate drifted a lot in long rows');
   return why;

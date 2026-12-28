@@ -205,18 +205,21 @@ function analyse(r) {
   } else out.completion = 1;
   anCache.set(r, out); return out;
 }
+const resSet = r => r.plan?.resSet || 1; // default-resistance set the row used
 const similarTo = r => D.log.filter(x => x !== r && x.date < r.date && planType(x) === planType(r) && Math.abs(x.secs - r.secs) <= r.secs * .3);
 const coCache = new Map();
 function coach(r) {
   if (coCache.has(r)) return coCache.get(r);
   const a = analyse(r), sim = similarTo(r), prev = sim[0] || null, pa = sim.slice(0, 5).map(x => ({ x, a: analyse(x) }));
+  // Heart rate per watt is only comparable between rows on the same default resistances.
+  const same = x => resSet(x) === resSet(r), prevHr = prev && same(prev) ? analyse(prev) : null;
   const avgOf = f => mean(pa.map(f).filter(v => v != null && isFinite(v)));
   const cmp = {
     pace: { label: 'Average pace', you: r.avgPace, prev: prev?.avgPace, avg: avgOf(p => p.x.avgPace), better: 'lower', fmt: v => `${pace(Math.round(v))} /500m` },
     watts: { label: 'Average power', you: r.avgWatts, prev: prev?.avgWatts, avg: avgOf(p => p.x.avgWatts), better: 'higher', fmt: v => `${Math.round(v)} W` },
     dist: { label: 'Metres per minute', you: r.secs ? r.dist / (r.secs / 60) : null, prev: prev ? prev.dist / (prev.secs / 60) : null, avg: avgOf(p => p.x.dist / (p.x.secs / 60)), better: 'higher', fmt: v => `${Math.round(v)} m/min` },
-    wpb: { label: 'Power per heartbeat', you: a.wpb, prev: prev ? analyse(prev).wpb : null, avg: avgOf(p => p.a.wpb), better: 'higher', fmt: v => `${v.toFixed(2)} W/bpm` },
-    hr: { label: 'Average heart rate', you: a.avgHr, prev: prev ? analyse(prev).avgHr : null, avg: avgOf(p => p.a.avgHr), better: 'lower', fmt: v => `${Math.round(v)} bpm` },
+    wpb: { label: 'Power per heartbeat', you: a.wpb, prev: prevHr?.wpb, avg: avgOf(p => same(p.x) ? p.a.wpb : null), better: 'higher', fmt: v => `${v.toFixed(2)} W/bpm` },
+    hr: { label: 'Average heart rate', you: a.avgHr, prev: prevHr?.avgHr, avg: avgOf(p => same(p.x) ? p.a.avgHr : null), better: 'lower', fmt: v => `${Math.round(v)} bpm` },
   };
   const parts = [];
   if (a.onTarget != null) parts.push([35, a.onTarget]);
@@ -565,7 +568,8 @@ function renderOverview() {
   const sum = (l, k) => l.reduce((a, r) => a + (r[k] || 0), 0);
   const avgP = l => { const v = l.filter(r => r.avgPace && r.secs >= 300); const d = sum(v, 'dist'); return d ? sum(v, 'secs') / (d / 500) : null; };
   const wpbOf = l => mean(l.map(r => analyse(r).wpb).filter(Boolean));
-  const pA = avgP(p1), pB = avgP(p0), wA = wpbOf(p1), wB = wpbOf(p0);
+  const pA = avgP(p1), pB = avgP(p0), wA = wpbOf(p1);
+  const inBoth = r => [p1, p0].every(l => l.some(x => resSet(x) === resSet(r))), wA2 = wpbOf(p1.filter(inBoth)), wB = wpbOf(p0.filter(inBoth));
   $('main').innerHTML = `<div class="grid">
     <div class="card c4"><div class="cyc"><h3>This week</h3><span class="sub">${esc(phaseName(wk) || 'Training cycle')}</span></div>
       ${wk ? `<div class="kpi"><div class="v">${done + doneO} <small>of ${wk.target} effort points</small></div></div>
@@ -578,7 +582,7 @@ function renderOverview() {
     <div class="card c4 kpi"><h3>Fitness signs, last 30 days</h3>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div><div class="sub">Average pace</div><div class="v" style="font-size:32px">${pace(pA && Math.round(pA))}<small> /500m</small></div><div style="font-size:13px">${delta(pA, pB, 'lower', (a, b) => `${Math.abs(Math.round(a - b))} s ${a < b ? 'faster' : 'slower'}`)}</div></div>
-        <div><div class="sub">Power per heartbeat</div><div class="v" style="font-size:32px">${wA ? wA.toFixed(2) : '--'}<small> W/bpm</small></div><div style="font-size:13px">${delta(wA, wB, 'higher')}</div></div>
+        <div><div class="sub">Power per heartbeat</div><div class="v" style="font-size:32px">${wA ? wA.toFixed(2) : '--'}<small> W/bpm</small></div><div style="font-size:13px">${delta(wA2, wB, 'higher')}</div></div>
       </div><p class="sub">More power for each heartbeat means your engine is getting stronger.</p></div>
     <div class="card c8"><div class="cardhead"><div><h3>Weekly effort and training cycle</h3><div class="sub">Last 16 weeks. Dashed line: the week's target. Click a week to see its workouts.</div></div>
       ${legend([['Rowing', 'var(--row)'], ['Running & other', 'var(--oth)'], ['Target', '', true]])}</div><div id="chWeeks"></div></div>
