@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="rl-build" content="20261228175003">
+<meta name="rl-build" content="20261228180009">
 <title>RowerLive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -600,7 +600,7 @@ function render() {
   document.body.classList.toggle('paused', !!(w && w.running && w.pausedAt));
   $('bPause').textContent = w && w.pausedAt ? 'Resume' : 'Pause';
   if (w && w.running && Date.now() - (w.savedAt || 0) > 5000) saveCurrent();
-  if (w && w.running && !w.pausedAt && s.secs !== w.lastS) { (w.samples ||= []).push([s.secs, m.rate ?? null, m.watts ?? null, strapHr ?? m.hr ?? null, w.dist]); w.lastS = s.secs; if (s.secs % 5 === 0) pbLive(s.secs); }
+  if (w && w.running && !w.pausedAt && !rowerSilent() && s.secs !== w.lastS) { (w.samples ||= []).push([s.secs, m.rate ?? null, m.watts ?? null, strapHr ?? m.hr ?? null, w.dist]); w.lastS = s.secs; if (s.secs % 5 === 0) pbLive(s.secs); }
   guide(s ? s.secs : 0);
   $('cPace').textContent = $('pace').textContent; $('cRate').textContent = $('rate').textContent; $('cDist').textContent = $('dist').textContent;
   $('cTime').textContent = $('time').textContent; $('cWatts').textContent = $('watts').textContent; $('cHr').textContent = $('hr').textContent;
@@ -849,7 +849,7 @@ document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.t
 // ---- Guided workouts: plan generator, picker and live guidance.
 // Resistance is on the Merach R15's 1–16 scale.
 // RES_SET marks which set of default resistances a guided workout used. Bump it when the res values below change:
-// heart rate per watt isn't comparable across sets (the rower's watts follow stroke rate, not resistance).
+// heart rate per watt isn't comparable across sets (the rower works watts out from stroke rate and resistance level; it doesn't measure your pull).
 const RES_SET = 2; // 1 (unmarked) = until Dec 2026; 2 = raised 1 to 3 levels because heart rate stayed under target
 const ZONES = {
   warm:   { label: 'Warm-up',       spm: [18, 20], res: 6,  h: .3,  col: '#3f8f9b' },
@@ -977,9 +977,9 @@ function renderRecent() {
   }));
 }
 function curPlan() {
-  const base = paceBase(loadLog());
-  if (pick.type === 'custom') return addPace(customPlan(pick.custom ||= starter()), base);
-  return addPace(makePlan(pick.type, pick.minutes, pick.level, pick.shift || 0, pick.wu ?? 1), base);
+  const len = strokeLen(loadLog());
+  if (pick.type === 'custom') return addPace(customPlan(pick.custom ||= starter()), len);
+  return addPace(makePlan(pick.type, pick.minutes, pick.level, pick.shift || 0, pick.wu ?? 1), len);
 }
 function renderPicker() {
   renderRecs(); renderRecent(); renderMine();
@@ -998,7 +998,7 @@ function renderPreview() {
   if (pick.type === 'goal') { renderGoal(); return; }
   const plan = curPlan(), hasHr = plan.steps.some(s => s.hr);
   $('pTitle').textContent = plan.title;
-  $('pPaceNote').textContent = plan.paceBase ? `Pace targets come from your recent rows (your typical pace is ${pace(plan.paceBase)} /500m) and update as you get fitter.` : 'Pace targets appear after two workouts of 10 minutes or more.';
+  $('pPaceNote').textContent = plan.strokeLen ? `Pace targets match the stroke rates: each stroke took you about ${plan.strokeLen.toFixed(1)} m in your recent rows.` : 'Pace targets appear after two workouts of 10 minutes or more.';
   const mx = MX();
   $('pHrNote').hidden = !hasHr;
   $('pHrNote').firstChild.textContent = `Heart rate targets use a maximum heart rate of ${mx.v} bpm${mx.src === 'set' ? '' : mx.src === 'age' ? ' (from your age)' : mx.src === 'seen' ? ' (the highest seen in your workouts)' : ' (a guess until you set yours)'}.`;
@@ -1111,9 +1111,15 @@ $('bVoice').textContent = voiceOn ? 'Voice on' : 'Voice off';
 
 // Ask the rower to set resistance itself, if it supports FTMS resistance control. Otherwise the screen tells you.
 let ctrlPoint = null, autoRes = false;
-async function setResistance(level) {
-  if (!ctrlPoint || !autoRes) return;
-  try { await ctrlPoint.writeValue(new Uint8Array([0x04, level * 10])); } catch (e) { autoRes = false; }
+let resWant = null;
+async function setResistance(level, retries = 2) {
+  resWant = level; const cp = ctrlPoint;
+  if (!cp || !autoRes) return;
+  try { await cp.writeValue(new Uint8Array([0x04, level * 10])); }
+  catch (e) { // one failed Bluetooth write shouldn't switch automatic resistance off for the rest of the workout
+    if (cp !== ctrlPoint) return;
+    if (retries > 0) setTimeout(() => { if (resWant === level && cp === ctrlPoint) setResistance(level, retries - 1); }, 1000); else autoRes = false;
+  }
 }
 // ---- Charts: target stroke-rate bands + your actual stroke rate, with planned resistance in a second chart below.
 // Two charts sharing one time axis (never two y-scales on one chart).
@@ -1506,17 +1512,16 @@ function renderPBs() {
 $('bPBs').addEventListener('click', renderPBs);
 $('bPbClose').addEventListener('click', () => { $('pbPanel').hidden = true; });
 
-// ---- Pace targets from your own recent rows
-const PACE_OFF = { warm: 15, cool: 20, easy: 12, rest: 20, steady: 5, strong: 0, hard: -6, max: -10, power: 3 };
-function paceBase(log) {
-  const v = log.filter(r => r.avgPace && r.secs >= 600).slice(0, 10).map(r => r.avgPace).sort((a, b) => a - b);
+// ---- Pace targets: the stroke rate target turned into a pace, using how far each stroke took you in recent rows.
+// The R15 counts a fixed distance per stroke (6 m), so pace follows stroke rate; a separate pace target would contradict it.
+function strokeLen(log) {
+  const v = log.filter(r => r.strokes > 0 && r.dist > 0 && r.secs >= 600).slice(0, 10).map(r => r.dist / r.strokes).sort((a, b) => a - b);
   return v.length >= 2 ? v[Math.floor(v.length / 2)] : null;
 }
-function addPace(plan, base) {
-  if (!base) return plan;
-  const lvl = (plan.level ?? 1) - 1;
-  plan.steps.forEach(s => { const c = base + PACE_OFF[s.zone] - (['warm', 'cool', 'easy', 'rest'].includes(s.zone) ? 0 : lvl * 2); s.pace = [c - 3, c + 3]; });
-  plan.paceBase = base; return plan;
+function addPace(plan, len) {
+  if (!len) return plan;
+  plan.steps.forEach(s => { s.pace = [s.spm[1], s.spm[0]].map(v => Math.round(30000 / (len * v))); });
+  plan.strokeLen = len; return plan;
 }
 
 // ---- Heart rate zones (percent of maximum heart rate)
@@ -1535,7 +1540,7 @@ function maxHr() {
   if (s.max) return { v: s.max, src: 'set' };
   if (s.age) return { v: Math.round(208 - .7 * s.age), src: 'age' };
   const seen = Math.max(0, ...loadLog().map(r => r.hrMax || 0));
-  return seen >= 160 ? { v: seen, src: 'seen' } : { v: 185, src: 'guess' };
+  return seen > 185 ? { v: seen, src: 'seen' } : { v: 185, src: 'guess' }; // a lower peak only means you haven't gone flat out
 }
 let mxCache = null;
 const MX = () => mxCache || (mxCache = maxHr());
@@ -1835,7 +1840,7 @@ function renderMine() {
     el.querySelector('b').textContent = c.name;
     el.querySelector('.sub').textContent = `${fmtLen(plan.minutes)} · ${plan.steps.length} step${plan.steps.length === 1 ? '' : 's'}${plan.steps.some(s => s.hr) ? ' · heart rate' : ''}`;
     el.querySelector('.profile').innerHTML = profileHtml(plan);
-    el.querySelector('[data-mgo]').addEventListener('click', () => { if (!plan.steps.length) return; $('planPanel').hidden = true; const p = addPace(customPlan(c), paceBase(loadLog())); countdown(() => startWorkout(p)); });
+    el.querySelector('[data-mgo]').addEventListener('click', () => { if (!plan.steps.length) return; $('planPanel').hidden = true; const p = addPace(customPlan(c), strokeLen(loadLog())); countdown(() => startWorkout(p)); });
     el.querySelector('[data-medit]').addEventListener('click', () => { pick.type = 'custom'; pick.custom = JSON.parse(JSON.stringify(c)); $('cNote').textContent = ''; renderPicker(); $('pCustom').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     return el;
   }));
@@ -1844,6 +1849,7 @@ function renderMine() {
 // ---- Weekly coach report (Monday to Sunday), built from the log on this iPad.
 const DAY = 864e5;
 const monday = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+const weekAgo = n => monday(monday(Date.now()) - n * 7 * DAY + 12 * 3600e3); // midday, so weeks with a clock change still land on Monday 00:00
 let weekOff = 0;
 function weekData(ws, log) {
   const we = ws + 7 * DAY, list = log.filter(r => r.date >= ws && r.date < we);
@@ -1885,7 +1891,7 @@ function weekCoach(cur, prev) {
   return { notes, tips, plan };
 }
 function renderWeek() {
-  const log = loadLog(), ws = monday(Date.now()) - weekOff * 7 * DAY;
+  const log = loadLog(), ws = weekAgo(weekOff);
   const cur = weekData(ws, log), prev = weekData(ws - 7 * DAY, log), c = weekCoach(cur, prev);
   const fmtD = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
   $('wkTitle').textContent = `Week of ${fmtD(ws)} – ${fmtD(ws + 6 * DAY)}${weekOff === 0 ? ' (this week)' : ''}`;
@@ -1917,13 +1923,13 @@ function renderWeek() {
   $('wkBest').textContent = cur.best ? `Best session: ${cur.best.r.name || 'Free row'}, ${when(cur.best.r.date)}, score ${cur.best.score}` : '';
   try { if (weekOff === 1) localStorage.setItem('rowerlive.weekSeen', String(ws)); } catch (e) {}
 }
-$('bWeek').addEventListener('click', () => { weekOff = 0; const seen = +(localStorage.getItem('rowerlive.weekSeen') || 0), lw = monday(Date.now()) - 7 * DAY;
+$('bWeek').addEventListener('click', () => { weekOff = 0; const seen = +(localStorage.getItem('rowerlive.weekSeen') || 0), lw = weekAgo(1);
   if (seen < lw && weekData(lw, loadLog()).n) weekOff = 1; renderWeek(); $('weekPanel').hidden = false; showMsg(''); });
 $('wkPrev').addEventListener('click', () => { weekOff++; renderWeek(); });
 $('wkNext').addEventListener('click', () => { if (weekOff > 0) { weekOff--; renderWeek(); } });
 $('bWeekClose').addEventListener('click', () => { $('weekPanel').hidden = true; });
 // New week started and last week's report not opened yet: say so.
-try { const lw = monday(Date.now()) - 7 * DAY; if (+(localStorage.getItem('rowerlive.weekSeen') || 0) < lw && weekData(lw, loadLog()).n) showMsg("Your coach's report for last week is ready. Tap Week to see it.", true); } catch (e) {}
+try { const lw = weekAgo(1); if (+(localStorage.getItem('rowerlive.weekSeen') || 0) < lw && weekData(lw, loadLog()).n) showMsg("Your coach's report for last week is ready. Tap Week to see it.", true); } catch (e) {}
 
 
 
@@ -1950,7 +1956,7 @@ let histMode = 'week', histSel = null;
 function periods(mode, n) {
   const out = [], now = new Date();
   for (let i = n - 1; i >= 0; i--) {
-    if (mode === 'week') { const s = monday(Date.now()) - i * 7 * DAY; out.push({ s, e: s + 7 * DAY, short: new Date(s).toLocaleDateString([], { day: 'numeric', month: 'short' }), long: `Week of ${new Date(s).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}` }); }
+    if (mode === 'week') { const s = weekAgo(i); out.push({ s, e: nextMon(s), short: new Date(s).toLocaleDateString([], { day: 'numeric', month: 'short' }), long: `Week of ${new Date(s).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}` }); }
     else { const d = new Date(now.getFullYear(), now.getMonth() - i, 1), e = new Date(d.getFullYear(), d.getMonth() + 1, 1);
       out.push({ s: d.getTime(), e: e.getTime(), short: d.toLocaleDateString([], { month: 'short' }), long: d.toLocaleDateString([], { month: 'long', year: 'numeric' }) }); }
   }
@@ -2216,6 +2222,21 @@ function parseRower(dv) {
   for (const k in out) if (out[k] == null) delete out[k];
   return out;
 }
+// Live values must not outlive the readings they came from: no strokes means no pace, and silence clears everything.
+let hrAt = 0; // when the rower last sent a heart rate
+const HR_HOLD = 10e3, STALE = 6e3;
+const rowerSilent = () => !!(rowerDev && lastData && Date.now() - lastData > STALE);
+function takeRower(d) {
+  Object.assign(m, d); lastData = Date.now();
+  if (d.hr) hrAt = lastData;
+  if (m.rate === 0) m.pace = null;
+  dropOldHr();
+}
+function dropOldHr() { if (m.hr && Date.now() - hrAt > HR_HOLD) m.hr = null; }
+function dropStale() {
+  if (!rowerSilent()) return;
+  m.rate = m.pace = m.watts = null; dropOldHr();
+}
 function parseHr(dv) { const f = dv.getUint8(0); return (f & 1) ? dv.getUint16(1, true) : dv.getUint8(1); }
 
 async function keepAwake() {
@@ -2252,14 +2273,16 @@ async function startRower() {
   try { svc = await server.getPrimaryService(FTMS); }
   catch (e) { showMsg(`${rowerDev.name || 'This device'} doesn't offer the standard Fitness Machine (FTMS) service. Tell Claude your rower model.`); rowerDev.gatt.disconnect(); return; }
   const ch = await svc.getCharacteristic(ROWER_DATA);
-  if (!ch._wired) { ch._wired = true; ch.addEventListener('characteristicvaluechanged', e => { rawHex = hexOf(e.target.value); Object.assign(m, parseRower(e.target.value)); lastData = Date.now(); accumulate(); render(); }); }
+  if (!ch._wired) { ch._wired = true; ch.addEventListener('characteristicvaluechanged', e => { rawHex = hexOf(e.target.value); takeRower(parseRower(e.target.value)); accumulate(); render(); }); }
   await ch.startNotifications();
   // Some rowers only stream after "Request Control" (opcode 0x00).
   try { const cp = await svc.getCharacteristic(CONTROL); await cp.startNotifications(); await cp.writeValue(new Uint8Array([0])); ctrlPoint = cp; } catch (e) {}
   // Fitness Machine Feature (0x2ACC): target-setting flags start at byte 4; bit 2 = resistance can be set by the app.
   try { const f = await (await svc.getCharacteristic(uuid('2acc'))).readValue(); autoRes = !!ctrlPoint && f.byteLength >= 8 && (f.getUint32(4, true) & 4) !== 0; } catch (e) { autoRes = false; }
   try { const hs = await server.getPrimaryService(HRS); const hc = await hs.getCharacteristic(HRM);
-        if (!hc._wired) { hc._wired = true; hc.addEventListener('characteristicvaluechanged', e => { const v = parseHr(e.target.value); if (v) { m.hr = v; render(); } }); } await hc.startNotifications(); } catch (e) {}
+        if (!hc._wired) { hc._wired = true; hc.addEventListener('characteristicvaluechanged', e => { const v = parseHr(e.target.value); if (v) { m.hr = v; hrAt = Date.now(); render(); } }); } await hc.startNotifications(); } catch (e) {}
+  // Connected (again) during a guided workout: the rower may have reset its resistance, so set this step's level now.
+  if (w && w.running && w.plan) setResistance(w.plan.steps[Math.min(stepAt(w.plan, summary().secs).i, w.plan.steps.length - 1)].res);
   $('bStop').hidden = false; document.body.classList.add('connected');
   keepAwake();
   setStatus(`Connected to ${rowerDev.name || 'rower'}. Start rowing.`);
@@ -2367,7 +2390,7 @@ $('bHr').addEventListener('click', connectHr);
 $('bDemo').addEventListener('click', startDemo);
 $('bReset').addEventListener('click', () => { if (w && w.running) { showMsg('Stop the workout first.'); return; } m = {}; w = null; clearCurrent(); demoT0 = Date.now(); showMsg(''); render(); });
 $('bStop').addEventListener('click', disconnect);
-setInterval(() => { pills(); if (w && w.running) render(); if (rowerDev && lastData) setStatus(Date.now() - lastData < 5000 ? `Live from ${rowerDev.name || 'rower'}` : 'Connected, waiting for data. Start rowing.', Date.now() - lastData < 5000); }, 1000);
+setInterval(() => { dropStale(); pills(); if (w && w.running) render(); if (rowerDev && rowerDev.gatt?.connected && lastData) setStatus(Date.now() - lastData < 5000 ? `Live from ${rowerDev.name || 'rower'}` : 'Connected, waiting for data. Start rowing.', Date.now() - lastData < 5000); }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (rowerDev || demoTimer)) keepAwake(); });
 // ---- Sync between devices: everything worth keeping goes to a private (secret) GitHub gist, merged record by record.
 const SYNKEY = 'rowerlive.sync', GH = 'https://api.github.com', SYNFILE = 'rowerlive.json';

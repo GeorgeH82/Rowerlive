@@ -141,7 +141,7 @@ function MX() {
   if (s.max) return mxCache = { v: s.max, src: 'set in the app' };
   if (s.age) return mxCache = { v: Math.round(208 - .7 * s.age), src: 'from your age' };
   const seen = Math.max(0, ...D.log.map(r => r.hrMax || 0));
-  return mxCache = seen >= 160 ? { v: seen, src: 'highest seen' } : { v: 185, src: 'a first guess' };
+  return mxCache = seen > 185 ? { v: seen, src: 'highest seen' } : { v: 185, src: 'a first guess' };
 }
 const zoneOf = (hr, mx) => HZ.reduce((z, h, i) => hr >= h.lo * mx ? i + 1 : z, 0);
 function zoneTimes(r, mx) {
